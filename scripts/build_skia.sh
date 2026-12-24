@@ -34,6 +34,12 @@ if [ ! -d "$DEST/include/core" ]; then
   if [ ! -f "$ZIP" ]; then
     curl -L --fail -o "$ZIP" "https://github.com/aseprite/skia/releases/download/$SKIA_TAG/$ASSET"
   fi
-  unzip -q -o "$ZIP" -d "$DEST"
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -q -o "$ZIP" -d "$DEST"
+  else
+    # Bazı Windows kabuklarında unzip yoktur. Python göreli yolla açar.
+    mkdir -p "$DEST"
+    (cd "$ROOT/third_party" && python3 -m zipfile -e "$ASSET" "$(basename "$DEST")")
+  fi
 fi
 echo "skia hazir: $DEST"

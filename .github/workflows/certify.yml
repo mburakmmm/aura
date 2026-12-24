@@ -30,7 +30,9 @@ jobs:
       - name: MinGW cc
         uses: msys2/setup-msys2@v2
         with:
-          install: mingw-w64-x86_64-gcc
+          install: >-
+            mingw-w64-x86_64-gcc
+            unzip
           path-type: inherit
       - name: cc.exe
         shell: bash
