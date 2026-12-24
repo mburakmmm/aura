@@ -3,7 +3,7 @@ from aura.foundation.geometry import ALIGNMENT_CENTER
 from aura.foundation.insets import EdgeInsets
 from aura.rendering.layer import PaintingContext
 from aura.rendering.render_object import RenderBox
-from aura.widgets.framework import BuildContext, Element, RenderObjectWidget, StatelessWidget, Widget
+from aura.widgets.framework import BuildContext, Element, RenderObjectWidget, StatelessWidget, Widget, require_render
 from aura.widgets.key import Key
 from aura.widgets.type_ids import alloc_type_id
 
@@ -218,7 +218,10 @@ class SizedBox(RenderObjectWidget):
         if height is not None:
             has_h = 1
             h = height
-        element.apply_sized(has_w, w, has_h, h, self.tag, self.clip)
+        box: RenderBox = require_render(element, "sized box")
+        box.set_sized(has_w, w, has_h, h)
+        box.debug_tag = self.tag
+        box.clip_contents = self.clip
 
 
 class Padding(RenderObjectWidget):
@@ -237,7 +240,7 @@ class Padding(RenderObjectWidget):
         return [self.child]
 
     def sync_render(self, element: Element) -> None:
-        element.apply_padding(self.insets.left, self.insets.top, self.insets.right, self.insets.bottom)
+        require_render(element, "padding").set_padding(self.insets.left, self.insets.top, self.insets.right, self.insets.bottom)
 
 
 class Center(RenderObjectWidget):
@@ -274,7 +277,7 @@ class ColoredBox(RenderObjectWidget):
         return [child]
 
     def sync_render(self, element: Element) -> None:
-        element.apply_color(self.color)
+        require_render(element, "colored box").set_color(self.color)
 
 
 class Container(StatelessWidget):

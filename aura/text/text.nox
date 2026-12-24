@@ -3,7 +3,7 @@ from aura.rendering.layer import PaintingContext
 from aura.rendering.render_object import RenderBox
 from aura.semantics.semantics_node import SemanticsNode
 from aura.text.measure import measure_height, measure_width, wrap_text
-from aura.widgets.framework import Element, RenderObjectWidget
+from aura.widgets.framework import Element, RenderObjectWidget, require_render
 from aura.widgets.theme import ThemeData, resolved_theme
 from aura.widgets.window_metrics import window_metrics_if_present
 from aura.foundation.window_metrics import WindowMetrics
@@ -196,5 +196,8 @@ class Text(RenderObjectWidget):
                     weight = 700
         if scale <= 0.0:
             scale = 1.0
-        element.apply_text(self.value, self.font_size * scale, color, weight, self.family)
-        element.apply_heading(self.heading)
+        box: RenderBox = require_render(element, "text")
+        box.set_paragraph(self.value, self.font_size * scale, color, weight, self.family)
+        box.set_heading(self.heading)
+        box.semantics_role = "text"
+        box.semantics_label = self.value

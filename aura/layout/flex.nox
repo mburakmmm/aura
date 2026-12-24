@@ -3,7 +3,7 @@ from aura.foundation.constraints import Constraints, infinity
 from aura.foundation.window_metrics import TEXT_DIRECTION_RTL, WindowMetrics
 from aura.widgets.window_metrics import window_metrics_if_present
 from aura.rendering.render_object import FLEX_LOOSE, FLEX_TIGHT, RenderBox
-from aura.widgets.framework import Element, ParentDataWidget, RenderObjectWidget, Widget
+from aura.widgets.framework import Element, ParentDataWidget, RenderObjectWidget, Widget, require_render
 from aura.widgets.key import Key
 from aura.widgets.type_ids import alloc_type_id
 
@@ -235,7 +235,7 @@ class Flex(RenderObjectWidget):
         metrics: WindowMetrics | None = window_metrics_if_present(element)
         if metrics is not None and metrics.text_direction == TEXT_DIRECTION_RTL:
             reverse = 1
-        element.apply_flex(self.axis, self.main_align, self.cross_align, self.main_size, self.spacing, reverse)
+        require_render(element, "flex").set_flex_style(self.axis, self.main_align, self.cross_align, self.main_size, self.spacing, reverse)
 
 
 def Row(children: list[Widget], main_align: int = 0, cross_align: int = 1, main_size: int = 1, spacing: float = 0.0, key: Key | None = None) -> Flex:

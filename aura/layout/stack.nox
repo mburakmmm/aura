@@ -1,7 +1,7 @@
 from aura.core.diagnostics import FrameworkError
 from aura.foundation.constraints import Constraints
 from aura.rendering.render_object import RenderBox
-from aura.widgets.framework import Element, ParentDataWidget, RenderObjectWidget, Widget
+from aura.widgets.framework import Element, ParentDataWidget, RenderObjectWidget, Widget, require_render
 from aura.widgets.key import Key
 from aura.widgets.type_ids import alloc_type_id
 
@@ -122,7 +122,7 @@ class Stack(RenderObjectWidget):
         while i < len(self.children):
             flags.append(self.children[i].stack_placed())
             i = i + 1
-        element.apply_stack(flags)
+        require_render(element, "stack").set_place_flags(flags)
 
 
 class Positioned(ParentDataWidget):

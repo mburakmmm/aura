@@ -4,7 +4,7 @@ from aura.rendering.render_object import RenderBox
 from aura.semantics.semantics_node import ACTION_TAP, SemanticsNode
 from aura.text.measure import measure_height, measure_width
 from aura.input.focus import FocusBinding
-from aura.widgets.framework import Element, RenderObjectWidget, focus_binding, focus_tap
+from aura.widgets.framework import Element, RenderObjectWidget, focus_binding, focus_tap, require_render
 from aura.widgets.key import Key
 from aura.widgets.theme import theme_for_element
 from aura.widgets.type_ids import alloc_type_id
@@ -100,4 +100,9 @@ class Toggle(RenderObjectWidget):
         scheme_thumb: int = theme_for_element(element).scheme.button_text
         if self.checked:
             scheme_thumb = theme_for_element(element).scheme.accent
-        element.apply_toggle(self.checked, self.label, scheme_text, scheme_track, scheme_thumb, focus_tap(element))
+        box: RenderBox = require_render(element, "toggle")
+        box.set_toggle(self.checked, self.label, scheme_text, scheme_track, scheme_thumb)
+        box.set_tap(focus_tap(element))
+        box.semantics_role = "toggle"
+        box.semantics_label = self.label
+        box.takes_focus = True

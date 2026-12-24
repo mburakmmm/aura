@@ -2564,7 +2564,7 @@ Kod bugün şöyledir:
 * `State` jenerik değildir. `class Alt(Taban[int])` Nox 2.1.5’ten beri derlenir; `State[T]`’ye geçmek ayrı bir ADR ister. Widget alanları `create_state` sırasında state kurucusuna kopyalanır (ADR-001, ADR-003).
 * `Signal` tamsayı, `TextSignal` metin tutar. `Computed` tamsayı döner. `Effect` yoktur (ADR-009). Nox 2.0.x’te `Sig[T]` gibi jenerik bir sınıf kurulup alan ve liste elemanı olarak kullanılabiliyor; bu, genel API’yi ekleyen ayrı bir sürüm kararıdır ve 1.0 donmasını bozmaz.
 * Metotlar `self` yazar. `self: Tip` yazımı zorunlu değildir.
-* `Widget` ve `Element` taban sınıfları bugün alana özgü boş metotlar taşır, çünkü Nox’ta `isinstance` ve çalışma zamanı tip testi yoktur. Protokol tipli alan (`Navigates | None`) artık çalışır ve bu yükü taşıyabilir. Karar ayrı bir ADR ister.
+* `Element` tabanı alana özgü metot taşımaz (ADR-034): yetenekler `Element.routes` ve `Element.focus` alanlarıdır, render yapılandırmasını widget kendi kutusuna yazar. `Widget` tabanı hâlâ alana özgü boş metotlar taşır, çünkü Nox’ta `isinstance` ve çalışma zamanı tip testi yoktur. Onları çıkarmak ayrı bir ADR ister.
 
 Nox 2.0.x’te AGENTS.md yazıldığında olmayan veya bilinmeyen, kurulu `noxc` ile sınanmış özellikler: `lambda`, protokolün değer tipi olması, jenerik sınıf alanı, jenerik metot, `*args`/`**kwargs`, `@property`, sınıf düzeyi sabit, `nonlocal`, çoklu kalıtım, `__del__`. Bunlardan biri yeni bir tasarım kararına girerken önce küçük bir `noxc run` provası yazılır.
 

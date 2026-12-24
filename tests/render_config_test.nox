@@ -1,0 +1,124 @@
+import nox.test
+from aura.animation import Opacity
+from aura.controls import Button, Toggle
+from aura.core.diagnostics import FrameworkError
+from aura.foundation.geometry import Alignment
+from aura.foundation.insets import EdgeInsets
+from aura.layout import Align, ColoredBox, Column, DecoratedBox, Padding, SizedBox, Stack
+from aura.rendering.render_object import RenderBox
+from aura.testing.tester import WidgetTester
+from aura.text import RichText, Text, TextRun
+from aura.widgets import Element, Widget
+
+taps: list[int] = []
+
+
+def _tap() -> None:
+    taps.append(1)
+
+
+def _secondary(x: float, y: float) -> None:
+    taps.append(2)
+
+
+def _file(path: str) -> None:
+    taps.append(3)
+
+
+def box_of(tester: WidgetTester) -> RenderBox:
+    root: Element | None = tester.pump.root
+    if root is None:
+        raise Exception("missing root")
+    box: RenderBox | None = root.render
+    if box is None:
+        raise Exception("missing render box")
+    return box
+
+
+def first_child(box: RenderBox) -> RenderBox:
+    child: RenderBox | None = box.only_child
+    if child is None:
+        return box.children[0]
+    return child
+
+
+# Aynı kutu yeni yapılandırmayı güncellemede almalı.
+def swap(tester: WidgetTester, widget: Widget) -> None:
+    root: Element | None = tester.pump.root
+    if root is None:
+        raise Exception("missing root")
+    root.update(widget)
+    tester.pump_frame()
+
+
+def check_labels() -> None:
+    tester: WidgetTester = WidgetTester()
+    tester.pump_widget(Text("a"), 300.0, 200.0)
+    nox.test.assert_eq_str(box_of(tester).semantics_role, "text", "text role")
+    swap(tester, Text("b"))
+    nox.test.assert_eq_str(box_of(tester).semantics_label, "b", "text label follows update")
+    tester.pump_widget(RichText([TextRun("x", 14.0, 400, 0, 0), TextRun("y", 14.0, 700, 0, 0)]), 300.0, 200.0)
+    nox.test.assert_eq_str(box_of(tester).semantics_role, "text", "rich role")
+    nox.test.assert_eq_str(box_of(tester).semantics_label, "xy", "rich label joins runs")
+    tester.pump_widget(Toggle(False, "Wifi", _tap), 300.0, 200.0)
+    nox.test.assert_eq_str(box_of(tester).semantics_role, "toggle", "toggle role")
+    nox.test.assert_eq_str(box_of(tester).semantics_label, "Wifi", "toggle label")
+    nox.test.assert_true(box_of(tester).takes_focus and box_of(tester).has_tap, "toggle takes focus and taps")
+
+
+def check_button_actions() -> None:
+    tester: WidgetTester = WidgetTester()
+    tester.pump_widget(Button("Go", _tap).with_secondary(_secondary).with_file("/tmp/a", _file), 300.0, 200.0)
+    box: RenderBox = box_of(tester)
+    nox.test.assert_eq_str(box.semantics_role, "button", "button role")
+    nox.test.assert_true(box.has_tap and box.takes_focus, "button taps and takes focus")
+    nox.test.assert_true(box.has_secondary and box.has_file_drag, "secondary and file drag are set")
+    nox.test.assert_eq_str(box.file_path, "/tmp/a", "file path")
+    swap(tester, Button("Stop", _tap))
+    nox.test.assert_eq_str(box.semantics_label, "Stop", "button label follows update")
+    nox.test.assert_true(not box.has_secondary and not box.has_file_drag, "update clears removed actions")
+
+
+def check_geometry() -> None:
+    tester: WidgetTester = WidgetTester()
+    tester.pump_widget(Align(Alignment(-1.0, -1.0), Padding(EdgeInsets(4.0, 6.0, 0.0, 0.0), SizedBox(20.0, 10.0))), 300.0, 200.0)
+    padding: RenderBox = first_child(box_of(tester))
+    sized: RenderBox = first_child(padding)
+    nox.test.assert_true(sized.offset_x == 4.0 and sized.offset_y == 6.0, "padding offsets the child")
+    nox.test.assert_true(sized.width == 20.0 and sized.height == 10.0, "sized box size")
+    swap(tester, Align(Alignment(1.0, 1.0), Padding(EdgeInsets(0.0, 0.0, 0.0, 0.0), SizedBox(30.0, 40.0))))
+    nox.test.assert_true(padding.offset_x == 270.0 and padding.offset_y == 160.0, "align follows update")
+    nox.test.assert_true(sized.width == 30.0 and sized.height == 40.0, "size follows update")
+    tester.pump_widget(Column([SizedBox(10.0, 10.0), SizedBox(10.0, 10.0)], spacing=5.0), 300.0, 200.0)
+    nox.test.assert_true(box_of(tester).children[1].offset_y - box_of(tester).children[0].offset_y == 15.0, "flex spacing")
+
+
+def missing_render(widget: Widget) -> str:
+    try:
+        widget.sync_render(Element())
+    except FrameworkError as error:
+        return error.message
+    return "no error"
+
+
+def check_missing_render() -> None:
+    child: Widget = SizedBox(1.0, 1.0)
+    nox.test.assert_eq_str(missing_render(child), "sized box has no render object", "sized box")
+    nox.test.assert_eq_str(missing_render(ColoredBox(1)), "colored box has no render object", "colored box")
+    nox.test.assert_eq_str(missing_render(Padding(EdgeInsets(0.0, 0.0, 0.0, 0.0), child)), "padding has no render object", "padding")
+    nox.test.assert_eq_str(missing_render(Opacity(1.0, child)), "opacity has no render object", "opacity")
+    nox.test.assert_eq_str(missing_render(DecoratedBox(1)), "decorated box has no render object", "decorated box")
+    nox.test.assert_eq_str(missing_render(Align(Alignment(0.0, 0.0), child)), "align has no render object", "align")
+    nox.test.assert_eq_str(missing_render(Stack([child])), "stack has no render object", "stack")
+    nox.test.assert_eq_str(missing_render(Column([child])), "flex has no render object", "flex")
+    nox.test.assert_eq_str(missing_render(Text("a")), "text has no render object", "text")
+    nox.test.assert_eq_str(missing_render(RichText([TextRun("x", 14.0, 400, 0, 0)])), "rich text has no render object", "rich text")
+    nox.test.assert_eq_str(missing_render(Button("a", _tap)), "button has no render object", "button")
+    nox.test.assert_eq_str(missing_render(Toggle(True, "a", _tap)), "toggle has no render object", "toggle")
+
+
+check_labels()
+check_button_actions()
+check_geometry()
+check_missing_render()
+print("render config ok")

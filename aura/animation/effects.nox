@@ -4,7 +4,7 @@ from aura.foundation.geometry import Matrix4, matrix4_translation
 from aura.layout.boxes import SizedBox
 from aura.rendering.layer import PaintingContext
 from aura.rendering.render_object import HitTestResult, RenderBox
-from aura.widgets.framework import BuildContext, Element, RenderObjectWidget, State, StatefulWidget, Widget
+from aura.widgets.framework import BuildContext, Element, RenderObjectWidget, State, StatefulWidget, Widget, require_render
 from aura.widgets.key import Key
 from aura.widgets.scheduler import Scheduler
 from aura.widgets.type_ids import alloc_type_id
@@ -116,7 +116,7 @@ class Opacity(RenderObjectWidget):
         return [self.child]
 
     def sync_render(self, element: Element) -> None:
-        element.apply_opacity(self.opacity)
+        require_render(element, "opacity").set_opacity(self.opacity)
 
 
 class Transform(RenderObjectWidget):
@@ -135,7 +135,7 @@ class Transform(RenderObjectWidget):
         return [self.child]
 
     def sync_render(self, element: Element) -> None:
-        element.apply_translation(self.matrix.m03, self.matrix.m13)
+        require_render(element, "transform").set_translation(self.matrix.m03, self.matrix.m13)
 
 
 def _lerp(origin: float, goal: float, t: float) -> float:

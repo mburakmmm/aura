@@ -1,6 +1,6 @@
 # ADR-034 Element yetenekleri (taslak)
 
-Durum: kabul edildi (6 Kasım 2026). Aşama 1a, 1b (gezgin, rota ve overlay) ve 3 (odak) uygulandı; `apply_*` aşaması sırada. Ayrıntı en altta.
+Durum: kabul edildi (6 Kasım 2026). Bütün aşamalar uygulandı: 1a ve 1b (gezgin, rota, overlay), 3 (odak), 4 (`apply_*`). Ayrıntı en altta.
 
 ## Context
 
@@ -83,4 +83,13 @@ Odak ve tuş işinin 8 metodu (`remember_press`, `ensure_button_focus`, `focus_f
 - Dokunma işleyicisi `focus_tap(element)` Element'i yakalar. Kutuyu doğrudan `FocusBinding` metoduna bağlamak Nox 2.1.30'da çıkışta kilitleniyordu: döngü toplayıcı fonksiyon alanını kilit elindeyken bırakıyor, zincir yaşayan `FocusManager`'a varınca aynı kilidi bekliyordu. 2.9.23'te görülmedi; hangi sürümde kapandığı bilinmiyor.
 - Ölçüm (sırası değiştirilen on iki koşu, ortanca, 10.000 widget): kurulum 7,32 → 7,23 ms, boyama 1,36 → 1,28 ms, yerleşim 1,02 → 1,07 ms. Yerleşimdeki 0,05 ms küçük ama çeyrekliklerin hepsinde görülüyor; yerleşim kodu değişmedi, nedeni araştırılmadı. Ayırma sayısı aynı.
 
-Kalan: `apply_*` ailesi (20 metot, aşama 4).
+### Aşama 4 (24 Aralık 2026, sürüm 1.3.6)
+
+Render yapılandırmasının 20 metodu (18 `apply_*`, `clear_secondary`, `clear_file_drag`) `Element` tabanından çıktı. `Element` tabanı 44 metottan 24'e indi (ilk durum 73). Kalan metotlar kimlik, yaşam döngüsü, sinyal, uzlaştırma ve bağımlılık işidir.
+
+- `RenderConfigurator` protokolü yazılmadı. Metotlar yalnız `element.render` üzerinde `set_*` çağıran geçitlerdi; hiçbiri ezilmiyordu ve `apply_painter`'ı çağıran yoktu. Widget artık `sync_render` içinde kendi kutusuna doğrudan yazar. `GestureDetector` ve `TextField` zaten böyle çalışıyordu.
+- `require_render(element, ad)` kutuyu verir, yoksa eski hata iletisini (`"<ad> has no render object"`) üretir.
+- Dondurma: 1.0 notunun saydığı özel widget yüzeyi (`Stack`, `Positioned`, `Align`, `GestureDetector`, `DecoratedBox`, `CustomPaint`) etkilenmez. `apply_*` hiçbir sürümde belgelenmedi. Kendi `RenderObjectWidget`'ını yazıp bunları çağıran kod derlenmez; geçiş yolu CHANGELOG'dadır.
+- Ölçüm (sırası değiştirilen on iki koşu, 10.000 widget): kurulum, yerleşim, boyama ve `reconcile` süreleri gürültü içinde aynı; ayırma sayısı birebir aynı.
+
+`Widget` tabanındaki alana özgü boş metotlar (`seed_overlay`, `publish_inherited`, `stack_placed` gibi) bu ADR'nin aşamalarına girmedi.

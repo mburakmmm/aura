@@ -2,6 +2,14 @@
 
 Bu dosya yayımlanan sürümleri tutar. Sürüm numarası `nox.json` ile, git etiketi `v` önekiyle aynıdır. Sonraki teslimatların sırası [roadmap.md](roadmap.md) dosyasındadır.
 
+## 1.3.6
+
+Render yapılandırması `Element` tabanından çıktı (ADR-034 aşama 4, son aşama). Genel adlar, imzalar ve davranış değişmedi.
+
+- `Element` tabanı 44 metottan 24’e indi (ADR-034 öncesi 73). Widget, `sync_render` içinde yapılandırmayı kendi `RenderBox`’ına yazar.
+- Belgelenmemiş `element.apply_*` metotlarını kendi `RenderObjectWidget`’ında çağıranlar için geçiş: kutuyu `element.render` ile (ya da `aura/widgets/framework.nox` içindeki `require_render(element, "ad")` ile) alın ve aynı işin `set_*` metodunu çağırın. Örnek: `element.apply_padding(...)` → `box.set_padding(...)`. `apply_text`, `apply_rich`, `apply_button` ve `apply_toggle` erişilebilirlik rolünü ve etiketini de yazıyordu; bunları kutuda siz atayın. `element.render` yolu eski sürümlerde de çalışır.
+- Yeni test: `tests/render_config_test.nox` rolleri, güncellemeyi, kaldırılan düğme eylemlerini, yerleşimi ve render nesnesi yokken verilen hataları doğrular. Değişiklikten önceki kodda da geçti.
+
 ## 1.3.5
 
 Odak ve basma işi `Element` tabanından çıktı (ADR-034 aşama 3). Genel adlar, imzalar ve davranış değişmedi.

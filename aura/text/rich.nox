@@ -2,7 +2,7 @@ from aura.rendering.layer import PaintingContext
 from aura.rendering.render_object import RenderBox
 from aura.semantics.semantics_node import SemanticsNode
 from aura.text.measure import measure_height, measure_width_style
-from aura.widgets.framework import Element, RenderObjectWidget
+from aura.widgets.framework import Element, RenderObjectWidget, require_render
 from aura.widgets.key import Key
 from aura.widgets.type_ids import alloc_type_id
 
@@ -224,12 +224,17 @@ class RichText(RenderObjectWidget):
         weights: list[int] = []
         italics: list[int] = []
         colors: list[int] = []
+        label: str = ""
         i: int = 0
         while i < len(self.runs):
+            label = label + self.runs[i].text
             texts.append(self.runs[i].text)
             sizes.append(self.runs[i].font_size)
             weights.append(self.runs[i].weight)
             italics.append(self.runs[i].italic)
             colors.append(self.runs[i].color)
             i = i + 1
-        element.apply_rich(texts, sizes, weights, italics, colors)
+        box: RenderBox = require_render(element, "rich text")
+        box.set_rich(texts, sizes, weights, italics, colors)
+        box.semantics_role = "text"
+        box.semantics_label = label

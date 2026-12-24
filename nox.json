@@ -1,6 +1,6 @@
 {
   "name": "aura",
-  "version": "1.3.5",
+  "version": "1.3.6",
   "entry": "examples/counter/main.nox",
   "bin": {
     "name": "aura",

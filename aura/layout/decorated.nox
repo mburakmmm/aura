@@ -1,6 +1,6 @@
 from aura.rendering.layer import PaintingContext
 from aura.rendering.render_object import RenderBox
-from aura.widgets.framework import Element, RenderObjectWidget, Widget
+from aura.widgets.framework import Element, RenderObjectWidget, Widget, require_render
 from aura.widgets.key import Key
 from aura.widgets.type_ids import alloc_type_id
 
@@ -122,4 +122,4 @@ class DecoratedBox(RenderObjectWidget):
         return [child]
 
     def sync_render(self, element: Element) -> None:
-        element.apply_decoration(self.color, self.radius, self.border, self.border_width, self.shadow, self.shadow_dx, self.shadow_dy, self.shadow_blur)
+        require_render(element, "decorated box").set_decoration(self.color, self.radius, self.border, self.border_width, self.shadow, self.shadow_dx, self.shadow_dy, self.shadow_blur)

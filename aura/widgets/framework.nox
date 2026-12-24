@@ -1,7 +1,6 @@
 from aura.core.diagnostics import FrameworkError
 from aura.widgets.scope import ScopeAsk
 from aura.input.focus import FocusBinding, FocusManager, FocusNode
-from aura.rendering.painter import Painter
 from aura.rendering.render_object import PipelineOwner, RenderBox
 from aura.widgets.key import KEY_GLOBAL, Key
 from aura.widgets.scheduler import Scheduler
@@ -788,146 +787,6 @@ class Element:
             self.dependents[i].mark_dirty()
             i = i + 1
 
-    def apply_text(self, value: str, font_size: float, color: int, weight: int, family: str) -> None:
-        box: RenderBox | None = self.render
-        if box is None:
-            raise FrameworkError("text has no render object")
-        box.set_paragraph(value, font_size, color, weight, family)
-        box.semantics_role = "text"
-        box.semantics_label = value
-
-    def apply_heading(self, heading: int) -> None:
-        box: RenderBox | None = self.render
-        if box is None:
-            return
-        box.set_heading(heading)
-
-    def apply_rich(self, texts: list[str], sizes: list[float], weights: list[int], italics: list[int], colors: list[int]) -> None:
-        box: RenderBox | None = self.render
-        label: str = ""
-        i: int = 0
-        if box is None:
-            raise FrameworkError("rich text has no render object")
-        while i < len(texts):
-            label = label + texts[i]
-            i = i + 1
-        box.set_rich(texts, sizes, weights, italics, colors)
-        box.semantics_role = "text"
-        box.semantics_label = label
-
-    def apply_toggle(self, checked: bool, label: str, text: int, track: int, thumb: int, handler: () -> None) -> None:
-        box: RenderBox | None = self.render
-        if box is None:
-            raise FrameworkError("toggle has no render object")
-        box.set_toggle(checked, label, text, track, thumb)
-        box.set_tap(handler)
-        box.semantics_role = "toggle"
-        box.semantics_label = label
-        box.takes_focus = True
-
-    def apply_modal(self, mode: int, x: float, y: float, dim: int, handler: () -> None) -> None:
-        box: RenderBox | None = self.render
-        if box is None:
-            raise FrameworkError("modal has no render object")
-        box.set_modal(mode, x, y, dim)
-        box.set_tap(handler)
-
-    def apply_button(self, label: str, font_size: float, color: int, background: int, text_align: int, handler: () -> None) -> None:
-        box: RenderBox | None = self.render
-        if box is None:
-            raise FrameworkError("button has no render object")
-        box.set_button(label, font_size, color, background, text_align)
-        box.set_tap(handler)
-        box.semantics_role = "button"
-        box.semantics_label = label
-        box.takes_focus = True
-
-    def apply_secondary(self, handler: (float, float) -> None) -> None:
-        box: RenderBox | None = self.render
-        if box is None:
-            raise FrameworkError("secondary action has no render object")
-        box.set_secondary(handler)
-
-    def clear_secondary(self) -> None:
-        box: RenderBox | None = self.render
-        if box is None:
-            return
-        box.clear_secondary()
-
-    def apply_file_drag(self, path: str, handler: (str) -> None) -> None:
-        box: RenderBox | None = self.render
-        if box is None:
-            raise FrameworkError("file drag has no render object")
-        box.set_file_drag(path, handler)
-
-    def clear_file_drag(self) -> None:
-        box: RenderBox | None = self.render
-        if box is None:
-            return
-        box.clear_file_drag()
-
-    def apply_sized(self, has_w: int, w: float, has_h: int, h: float, tag: int, clip: int) -> None:
-        box: RenderBox | None = self.render
-        if box is None:
-            raise FrameworkError("sized box has no render object")
-        box.set_sized(has_w, w, has_h, h)
-        box.debug_tag = tag
-        box.clip_contents = clip
-
-    def apply_padding(self, left: float, top: float, right: float, bottom: float) -> None:
-        box: RenderBox | None = self.render
-        if box is None:
-            raise FrameworkError("padding has no render object")
-        box.set_padding(left, top, right, bottom)
-
-    def apply_color(self, argb: int) -> None:
-        box: RenderBox | None = self.render
-        if box is None:
-            raise FrameworkError("colored box has no render object")
-        box.set_color(argb)
-
-    def apply_stack(self, flags: list[int]) -> None:
-        box: RenderBox | None = self.render
-        if box is None:
-            raise FrameworkError("stack has no render object")
-        box.set_place_flags(flags)
-
-    def apply_decoration(self, color: int, radius: float, border: int, border_width: float, shadow: int, shadow_dx: float, shadow_dy: float, shadow_blur: float) -> None:
-        box: RenderBox | None = self.render
-        if box is None:
-            raise FrameworkError("decorated box has no render object")
-        box.set_decoration(color, radius, border, border_width, shadow, shadow_dx, shadow_dy, shadow_blur)
-
-    def apply_align(self, x: float, y: float) -> None:
-        box: RenderBox | None = self.render
-        if box is None:
-            raise FrameworkError("align has no render object")
-        box.set_align_xy(x, y)
-
-    def apply_painter(self, painter: Painter) -> None:
-        box: RenderBox | None = self.render
-        if box is None:
-            raise FrameworkError("custom paint has no render object")
-        box.set_painter(painter)
-
-    def apply_opacity(self, opacity: float) -> None:
-        box: RenderBox | None = self.render
-        if box is None:
-            raise FrameworkError("opacity has no render object")
-        box.set_opacity(opacity)
-
-    def apply_translation(self, x: float, y: float) -> None:
-        box: RenderBox | None = self.render
-        if box is None:
-            raise FrameworkError("transform has no render object")
-        box.set_translation(x, y)
-
-    def apply_flex(self, axis: int, main_align: int, cross_align: int, main_size: int, spacing: float, reverse: int) -> None:
-        box: RenderBox | None = self.render
-        if box is None:
-            raise FrameworkError("flex has no render object")
-        box.set_flex_style(axis, main_align, cross_align, main_size, spacing, reverse)
-
     def _register_key(self) -> None:
         widget: Widget | None = self.widget
         if widget is None:
@@ -1185,6 +1044,14 @@ def _can_update(old: Element, widget: Widget) -> bool:
     if left is None or right is None:
         return False
     return left.equals(right)
+
+
+# RenderObjectWidget.sync_render yapılandırmasını doğrudan bu kutuya yazar.
+def require_render(element: Element, what: str) -> RenderBox:
+    box: RenderBox | None = element.render
+    if box is None:
+        raise FrameworkError(what + " has no render object")
+    return box
 
 
 def focus_binding(element: Element) -> FocusBinding:

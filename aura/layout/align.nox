@@ -1,7 +1,7 @@
 from aura.foundation.constraints import Constraints
 from aura.foundation.geometry import Alignment
 from aura.rendering.render_object import RenderBox
-from aura.widgets.framework import Element, RenderObjectWidget, Widget
+from aura.widgets.framework import Element, RenderObjectWidget, Widget, require_render
 from aura.widgets.key import Key
 from aura.widgets.type_ids import alloc_type_id
 
@@ -63,4 +63,4 @@ class Align(RenderObjectWidget):
         return [self.child]
 
     def sync_render(self, element: Element) -> None:
-        element.apply_align(self.alignment.x, self.alignment.y)
+        require_render(element, "align").set_align_xy(self.alignment.x, self.alignment.y)

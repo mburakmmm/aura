@@ -5,7 +5,7 @@ from aura.rendering.render_object import RenderBox
 from aura.semantics.semantics_node import ACTION_TAP, SemanticsNode
 from aura.text.measure import measure_height, measure_width
 from aura.input.focus import FocusBinding
-from aura.widgets.framework import Element, RenderObjectWidget, focus_binding, focus_tap
+from aura.widgets.framework import Element, RenderObjectWidget, focus_binding, focus_tap, require_render
 from aura.foundation.window_metrics import WindowMetrics
 from aura.widgets.theme import ThemeData, resolved_theme
 from aura.widgets.window_metrics import window_metrics_if_present
@@ -162,12 +162,17 @@ class Button(RenderObjectWidget):
                 scale = metrics.font_scale
         if scale <= 0.0:
             scale = 1.0
-        element.apply_button(self.label, self.font_size * scale, color, background, self.text_align, focus_tap(element))
+        box: RenderBox = require_render(element, "button")
+        box.set_button(self.label, self.font_size * scale, color, background, self.text_align)
+        box.set_tap(focus_tap(element))
+        box.semantics_role = "button"
+        box.semantics_label = self.label
+        box.takes_focus = True
         if self.has_secondary == 1:
-            element.apply_secondary(self.on_secondary)
+            box.set_secondary(self.on_secondary)
         else:
-            element.clear_secondary()
+            box.clear_secondary()
         if self.has_file_drag == 1:
-            element.apply_file_drag(self.file_path, self.on_file_drag)
+            box.set_file_drag(self.file_path, self.on_file_drag)
         else:
-            element.clear_file_drag()
+            box.clear_file_drag()

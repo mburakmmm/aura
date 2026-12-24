@@ -9,7 +9,7 @@ from aura.rendering.render_object import HitTestResult, RenderBox
 from aura.text.text import Text
 from aura.widgets.platform_route import PlatformRouteRequest
 from aura.input.focus import FocusBinding
-from aura.widgets.framework import BuildContext, Element, PageSink, RenderElement, RenderObjectWidget, StatelessWidget, StatefulWidget, State, Widget, focus_binding, focus_tap, route_begin_interactive, route_back, route_can_begin_interactive, route_finish_interactive, route_overlay_back, route_platform, route_update_interactive
+from aura.widgets.framework import BuildContext, Element, PageSink, RenderElement, RenderObjectWidget, StatelessWidget, StatefulWidget, State, Widget, focus_binding, focus_tap, route_begin_interactive, route_back, route_can_begin_interactive, route_finish_interactive, route_overlay_back, route_platform, route_update_interactive, require_render
 from aura.widgets.key import IntValueKey, Key
 from aura.widgets.type_ids import alloc_type_id
 
@@ -425,7 +425,9 @@ class ModalLayer(RenderObjectWidget):
     def sync_render(self, element: Element) -> None:
         focus: FocusBinding = focus_binding(element)
         focus.remember_press(self.on_barrier)
-        element.apply_modal(self.mode, self.place_x, self.place_y, DIM, focus_tap(element))
+        box: RenderBox = require_render(element, "modal")
+        box.set_modal(self.mode, self.place_x, self.place_y, DIM)
+        box.set_tap(focus_tap(element))
 
 
 class DialogState(State):
