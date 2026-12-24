@@ -2,7 +2,7 @@ from aura.core.diagnostics import FrameworkError
 from aura.foundation.constraints import Constraints
 from aura.rendering.layer import PaintingContext
 from aura.rendering.render_object import HitTestResult, RenderBox
-from aura.widgets.framework import BuildContext, Element, RenderElement, StatelessWidget, Widget
+from aura.widgets.framework import BuildContext, Element, RenderElement, StatelessWidget, Widget, route_begin_interactive, route_back, route_can_begin_interactive, route_finish_interactive, route_overlay_back, route_platform, route_update_interactive
 from aura.widgets.key import IntValueKey, Key
 from aura.widgets.platform_route import PlatformRouteRequest
 from aura.runtime.route_store import persisted_route_snapshot, persist_route_snapshot, set_route_save_hook
@@ -24,13 +24,13 @@ def _ignore_restoration(name: str) -> Widget | None:
 
 
 _nav_ids: list[int] = []
-_nav_elements: list[Element] = []
+_nav_elements: list[NavigatorElement] = []
 
 
 def save_mounted_navigators() -> None:
     i: int = 0
     while i < len(_nav_elements):
-        element: Element = _nav_elements[i]
+        element: NavigatorElement = _nav_elements[i]
         if element.restoration_active() == 1 and not element.unmounted:
             names: list[str] = element.route_names()
             if len(names) > 0:
@@ -61,7 +61,7 @@ class NavEntry:
         self.page = page
 
 
-def register_navigator(element: Element) -> None:
+def register_navigator(element: NavigatorElement) -> None:
     set_route_save_hook(save_mounted_navigators)
     i: int = 0
     while i < len(_nav_ids):
@@ -75,7 +75,7 @@ def register_navigator(element: Element) -> None:
 
 def unregister_navigator(element_id: int) -> None:
     ids: list[int] = []
-    elements: list[Element] = []
+    elements: list[NavigatorElement] = []
     i: int = 0
     while i < len(_nav_ids):
         if _nav_ids[i] != element_id:
@@ -86,7 +86,7 @@ def unregister_navigator(element_id: int) -> None:
     _nav_elements = elements
 
 
-def _navigator_at(element_id: int) -> Element | None:
+def _navigator_at(element_id: int) -> NavigatorElement | None:
     i: int = 0
     while i < len(_nav_ids):
         if _nav_ids[i] == element_id:
@@ -102,25 +102,25 @@ class NavigatorHandle:
         self.element_id = element_id
 
     def push(self, route: Route) -> None:
-        found: Element | None = _navigator_at(self.element_id)
+        found: NavigatorElement | None = _navigator_at(self.element_id)
         if found is None:
             return
         found.push_page(route.name, route.page)
 
     def pop(self) -> None:
-        found: Element | None = _navigator_at(self.element_id)
+        found: NavigatorElement | None = _navigator_at(self.element_id)
         if found is None:
             return
         found.pop_page()
 
     def replace(self, route: Route) -> None:
-        found: Element | None = _navigator_at(self.element_id)
+        found: NavigatorElement | None = _navigator_at(self.element_id)
         if found is None:
             return
         found.replace_page(route.name, route.page)
 
     def can_pop(self) -> bool:
-        found: Element | None = _navigator_at(self.element_id)
+        found: NavigatorElement | None = _navigator_at(self.element_id)
         if found is None:
             return False
         if found.can_pop_page() == 1:
@@ -128,7 +128,7 @@ class NavigatorHandle:
         return False
 
     def snapshot(self) -> RouteStackSnapshot:
-        found: Element | None = _navigator_at(self.element_id)
+        found: NavigatorElement | None = _navigator_at(self.element_id)
         if found is None:
             raise FrameworkError("navigator is not mounted")
         return RouteStackSnapshot(ROUTE_STACK_VERSION, found.route_names())
@@ -137,7 +137,7 @@ class NavigatorHandle:
 def _lookup(element: Element, depend: int) -> NavigatorHandle:
     parent: Element | None = element.parent
     while parent is not None:
-        found: Element | None = _navigator_at(parent.element_id)
+        found: NavigatorElement | None = _navigator_at(parent.element_id)
         if found is not None:
             if depend == 1:
                 parent.add_dependent(element)
@@ -154,8 +154,22 @@ def navigator_handle(context: BuildContext) -> NavigatorHandle:
     return _lookup(context.element, 0)
 
 
+def route_names_under(element: Element) -> list[str]:
+    found: NavigatorElement | None = _navigator_at(element.element_id)
+    if found is not None:
+        return found.route_names()
+    i: int = 0
+    while i < len(element.children):
+        names: list[str] = route_names_under(element.children[i])
+        if len(names) > 0:
+            return names
+        i = i + 1
+    empty: list[str] = []
+    return empty
+
+
 def pop_system_route(root: Element) -> bool:
-    return root.handle_system_route_back() == 1
+    return route_back(root) == 1
 
 
 class RenderNavigator(RenderBox):
@@ -257,16 +271,18 @@ class NavigatorElement(RenderElement):
     restoration_enabled: int
     platform_route_resolver: (PlatformRouteRequest) -> Widget | None
     restoration_resolver: (str) -> Widget | None
+    seed_home: Widget
 
-    def __init__(self) -> None:
+    def __init__(self, home: Widget, platform_resolver: (PlatformRouteRequest) -> Widget | None, restoration_resolver: (str) -> Widget | None, restoration_enabled: int) -> None:
         super().__init__()
+        self.seed_home = home
         self.entries = []
         self.next_route_id = 1
         self.ready = 0
         self.interactive_pop = False
-        self.restoration_enabled = 0
-        self.platform_route_resolver = _ignore_platform_route
-        self.restoration_resolver = _ignore_restoration
+        self.restoration_enabled = restoration_enabled
+        self.platform_route_resolver = platform_resolver
+        self.restoration_resolver = restoration_resolver
 
     def first_mount(self) -> None:
         widget: Widget | None = self.widget
@@ -279,7 +295,10 @@ class NavigatorElement(RenderElement):
         if self.pipeline is not None:
             created.pipeline = self.pipeline
         register_navigator(self)
-        widget.seed_navigator(self)
+        self.routes = self
+        self.boot_home(self.seed_home)
+        if self.restoration_enabled == 1:
+            self.restore_encoded(persisted_route_snapshot())
         self.rebuild()
 
     def update(self, widget: Widget) -> None:
@@ -355,12 +374,12 @@ class NavigatorElement(RenderElement):
     def handle_system_overlay_back(self) -> int:
         if len(self.children) == 0:
             return 0
-        return self.children[len(self.children) - 1].handle_system_overlay_back()
+        return route_overlay_back(self.children[len(self.children) - 1])
 
     def handle_system_route_back(self) -> int:
         self._cancel_interactive_pop()
         if len(self.children) > 0:
-            if self.children[len(self.children) - 1].handle_system_route_back() == 1:
+            if route_back(self.children[len(self.children) - 1]) == 1:
                 return 1
         if self.can_pop_page() == 1:
             self.pop_page()
@@ -369,7 +388,7 @@ class NavigatorElement(RenderElement):
 
     def can_begin_interactive_route(self) -> int:
         if len(self.children) > 0:
-            if self.children[len(self.children) - 1].can_begin_interactive_route() == 1:
+            if route_can_begin_interactive(self.children[len(self.children) - 1]) == 1:
                 return 1
         if not self.interactive_pop and self.can_pop_page() == 1:
             return 1
@@ -377,7 +396,7 @@ class NavigatorElement(RenderElement):
 
     def begin_interactive_route(self) -> int:
         if len(self.children) > 0:
-            if self.children[len(self.children) - 1].begin_interactive_route() == 1:
+            if route_begin_interactive(self.children[len(self.children) - 1]) == 1:
                 return 1
         if self.interactive_pop or self.can_pop_page() == 0:
             return 0
@@ -396,7 +415,7 @@ class NavigatorElement(RenderElement):
                 box.update_interactive_pop(progress)
             return 1
         if len(self.children) > 0:
-            return self.children[len(self.children) - 1].update_interactive_route(progress)
+            return route_update_interactive(self.children[len(self.children) - 1], progress)
         return 0
 
     def finish_interactive_route(self, commit: int) -> int:
@@ -409,7 +428,7 @@ class NavigatorElement(RenderElement):
                 self.pop_page()
             return 1
         if len(self.children) > 0:
-            return self.children[len(self.children) - 1].finish_interactive_route(commit)
+            return route_finish_interactive(self.children[len(self.children) - 1], commit)
         return 0
 
     def set_platform_route_resolver(self, resolver: (PlatformRouteRequest) -> Widget | None) -> None:
@@ -460,7 +479,7 @@ class NavigatorElement(RenderElement):
     def handle_platform_route(self, request: PlatformRouteRequest) -> int:
         self._cancel_interactive_pop()
         if len(self.children) > 0:
-            if self.children[len(self.children) - 1].handle_platform_route(request) == 1:
+            if route_platform(self.children[len(self.children) - 1], request) == 1:
                 return 1
         page: Widget | None = self.platform_route_resolver(request)
         if page is None:
@@ -513,14 +532,7 @@ class Navigator(StatelessWidget):
         return self
 
     def create_element(self) -> Element:
-        return NavigatorElement()
+        return NavigatorElement(self.home, self.platform_route_resolver, self.restoration_resolver, self.restoration_enabled)
 
     def create_render(self) -> RenderBox | None:
         return RenderNavigator()
-
-    def seed_navigator(self, element: Element) -> None:
-        element.set_platform_route_resolver(self.platform_route_resolver)
-        element.set_restoration(self.restoration_resolver, self.restoration_enabled)
-        element.boot_home(self.home)
-        if self.restoration_enabled == 1:
-            element.restore_encoded(persisted_route_snapshot())

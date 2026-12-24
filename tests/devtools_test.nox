@@ -4,11 +4,13 @@ from aura.core.mode import MODE_DEBUG, MODE_PROFILE, MODE_RELEASE, set_mode
 from aura.devtools.inspector import dump_tree
 from aura.devtools.performance import format_frame
 from aura.layout import Column
+from aura.platform.bridge import mono_time
 from aura.runtime.binding import Binding
+from aura.runtime.frame import FramePump
 from aura.semantics.bridge import publish_total
 from aura.text import Text
 from aura.testing.tester import WidgetTester
-from aura.widgets.framework import Element
+from aura.widgets.framework import Element, Widget
 from examples.rectangle.page import RectanglePage
 
 
@@ -74,6 +76,31 @@ def check_profile() -> None:
     set_mode(MODE_RELEASE)
 
 
+def phase_total(tester: WidgetTester) -> float:
+    pump: FramePump = tester.pump
+    return pump.build_ms + pump.layout_ms + pump.paint_ms + pump.composite_ms
+
+
+def check_profile_units() -> None:
+    tester: WidgetTester = WidgetTester()
+    items: list[Widget] = []
+    i: int = 0
+    while i < 3000:
+        items.append(Text("unit"))
+        i = i + 1
+    set_mode(MODE_PROFILE)
+    started: float = mono_time()
+    tester.pump_widget(Column(items), 400.0, 800.0)
+    wall_ms: float = (mono_time() - started) * 1000.0
+    set_mode(MODE_RELEASE)
+    total_ms: float = phase_total(tester)
+    nox.test.assert_true(wall_ms > 0.0, "wall time measured")
+    nox.test.assert_true(total_ms <= wall_ms * 1.01, "phases cannot exceed wall time")
+    nox.test.assert_true(total_ms >= wall_ms * 0.2, "phase fields are milliseconds, not seconds")
+    nox.test.assert_true(tester.pump.build_ms > 0.0, "mount time is part of the first build")
+    nox.test.assert_true(tester.pump.mount_ms == 0.0, "mount time is consumed by the first frame")
+
+
 def check_semantics_skip() -> None:
     binding: Binding = Binding(320, 240, "Aura", 0)
     before: int = publish_total()
@@ -91,6 +118,7 @@ def main_check() -> None:
     check_dump()
     check_overlay()
     check_profile()
+    check_profile_units()
     check_semantics_skip()
     print("devtools ok")
 

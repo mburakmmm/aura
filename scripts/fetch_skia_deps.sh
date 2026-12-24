@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-ROOT="/tmp/skia-m151-src"
+ROOT="${SKIA_SRC:-/tmp/skia-m151-src}"
 DEST="$ROOT/third_party/externals"
 mkdir -p "$DEST"
 
@@ -9,7 +9,7 @@ pin() {
   url="$2"
   rev="$3"
   dir="$DEST/$name"
-  if [ -d "$dir/.git" ]; then
+  if [ -d "$dir/.git" ] && [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null || true)" = "$rev" ] && [ -n "$(git -C "$dir" ls-files | head -n 1)" ]; then
     echo "var: $name"
     return 0
   fi

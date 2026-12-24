@@ -19,7 +19,7 @@ class CounterPage(StatelessWidget):
 
 Widget konfigürasyondur. Element kimliği, yaşam döngüsünü ve kirli durumu tutar. RenderObject yerleşir, boyar ve vuruş testi yapar. Bu üçü birbirinin yerine geçmez.
 
-**Şu anki sürüm 1.3.1’dir.** Genel API donmuştur. `Text` durur. `TextRun` ve `RichText` satır içi kalın, eğik ve başlık taşır. Özel arayüz `Stack`, `Align`, `Inherited`, `MouseRegion`, `GestureDetector`, `DecoratedBox` ve `CustomPaint` ile kurulur. Kapı [roadmap.md](roadmap.md) bölüm 1.0’dır: `scripts/certify.sh` testleri ve on gizli self-check’i koşturur. GitHub Actions bunu macOS, Win32, X11 ve Wayland üzerinde çalıştırır.
+**Şu anki sürüm 1.3.2’dir.** Genel API donmuştur. `Text` durur. `TextRun` ve `RichText` satır içi kalın, eğik ve başlık taşır. Özel arayüz `Stack`, `Align`, `Inherited`, `MouseRegion`, `GestureDetector`, `DecoratedBox` ve `CustomPaint` ile kurulur. Kapı [roadmap.md](roadmap.md) bölüm 1.0’dır: `scripts/certify.sh` testleri ve on gizli self-check’i koşturur. GitHub Actions bunu macOS, Win32, X11 ve Wayland üzerinde çalıştırır.
 
 ## Yol haritası
 
@@ -74,6 +74,10 @@ noxc run examples/dashboard/main.nox -- --self-check
 
 `examples/proof` 0.3’ü tek ekranda gösterir: paketlenmiş font, PNG ve JPEG, opaklık, debug sınırı, kayıtlı `badge` görünümü ve yerli `PlatformView`.
 
+## GPU çizimi (macOS, deneysel)
+
+Çizim varsayılan olarak Skia raster yüzeyindedir. macOS’ta Metal’li Skia derlenirse (`./scripts/build_skia_macos_metal.sh`, ilk seferde Skia deposunu indirir) `AURA_RENDERER=metal` GPU’ya çizer; görünür pencere doğrudan `CAMetalLayer`’a sunulur. Karar ve ölçüm [adr/035-gpu-ganesh-metal.md](adr/035-gpu-ganesh-metal.md) dosyasındadır. `AURA_SKIA=raster ./scripts/build_host.sh` eski hazır arşivi zorlar.
+
 ## Test ve ölçüm
 
 ```sh
@@ -110,7 +114,7 @@ Nox derleyicisi bu depodan değiştirilmez.
 `nox.json` bir `bin` girişi yayınlar. Global kurulumdan sonra komut `aura` olur.
 
 ```sh
-noxc install github.com/mburakmmm/aura --ref v1.3.1
+noxc install github.com/mburakmmm/aura --ref v1.3.2
 aura doctor -v
 aura devices
 aura run notes --platform macos
@@ -141,7 +145,7 @@ Sürüm numarası `nox.json` içindedir. Git etiketi `v` ile başlar ve bu numar
 ./scripts/release.sh
 ```
 
-Betik testleri çalıştırır ve geçerlilerse etiket, push ve `noxc publish` komutlarını basar. Komutları kendisi çalıştırmaz.
+Betik `certify.sh` kapısını (testler ve on self-check) çalıştırır ve geçerlilerse etiket, push ve `noxc publish` komutlarını basar. Komutları kendisi çalıştırmaz.
 
 ## Lisans
 

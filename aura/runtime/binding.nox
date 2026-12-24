@@ -100,6 +100,20 @@ class Binding:
         self.app = widget
         self.pump.mount(WindowMetricsScope(self.metrics, SystemTheme(widget)), float(self.width), float(self.height))
 
+    def app_element(self) -> Element | None:
+        app: Widget | None = self.app
+        current: Element | None = self.pump.root
+        if app is None:
+            return None
+        while current is not None:
+            widget: Widget | None = current.widget
+            if widget is not None and widget.type_id == app.type_id:
+                return current
+            if len(current.children) == 0:
+                return None
+            current = current.children[0]
+        return None
+
     def frame(self) -> None:
         stamp: float = frame_timestamp(self.surface.handle)
         if stamp >= 0.0:

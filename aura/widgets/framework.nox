@@ -3,6 +3,7 @@ from aura.widgets.scope import ScopeAsk
 from aura.input.focus import FocusManager, FocusNode
 from aura.rendering.painter import Painter
 from aura.rendering.render_object import PipelineOwner, RenderBox
+from aura.widgets.int_index import IntIndex
 from aura.widgets.key import KEY_GLOBAL, Key
 from aura.widgets.scheduler import Scheduler
 from aura.widgets.platform_route import PlatformRouteRequest
@@ -72,10 +73,7 @@ class Widget:
     def stack_placed(self) -> int:
         return 0
 
-    def seed_navigator(self, element: Element) -> None:
-        pass
-
-    def seed_overlay(self, element: Element) -> None:
+    def seed_overlay(self, sink: PageSink) -> None:
         pass
 
     def _supplied_child(self) -> Widget | None:
@@ -89,6 +87,34 @@ class Widget:
 
     def _motion_child(self) -> Widget | None:
         return None
+
+
+protocol PageSink:
+    def set_page(self, page: Widget) -> None:
+        pass
+
+
+protocol RouteOps:
+    def handle_system_overlay_back(self) -> int:
+        pass
+
+    def handle_system_route_back(self) -> int:
+        pass
+
+    def can_begin_interactive_route(self) -> int:
+        pass
+
+    def begin_interactive_route(self) -> int:
+        pass
+
+    def update_interactive_route(self, progress: float) -> int:
+        pass
+
+    def finish_interactive_route(self, commit: int) -> int:
+        pass
+
+    def handle_platform_route(self, request: PlatformRouteRequest) -> int:
+        pass
 
 
 class State:
@@ -128,13 +154,11 @@ class State:
 
 _owners: list[BuildOwner] = []
 _scope_ids: list[int] = []
-_watch_signal: list[int] = []
-_watch_element: list[int] = []
-_edge_source: list[int] = []
-_edge_computed: list[int] = []
-_state_ids: list[int] = []
-_state_dirty: list[int] = []
-_state_evaluating: list[int] = []
+_watchers: dict[int, IntIndex] = {}
+_empty_watchers: int = 0
+_edges: dict[int, list[int]] = {}
+_state_dirty: dict[int, int] = {}
+_state_evaluating: dict[int, int] = {}
 _active_computed: int = 0
 
 
@@ -180,34 +204,24 @@ def dirty_element_id(element_id: int) -> None:
         i = i + 1
 
 
-def _state_index(reactive_id: int) -> int:
-    i: int = 0
-    while i < len(_state_ids):
-        if _state_ids[i] == reactive_id:
-            return i
-        i = i + 1
-    _state_ids.append(reactive_id)
-    _state_dirty.append(1)
-    _state_evaluating.append(0)
-    return len(_state_ids) - 1
-
-
 def computed_is_evaluating(reactive_id: int) -> int:
-    return _state_evaluating[_state_index(reactive_id)]
+    if reactive_id in _state_evaluating:
+        return _state_evaluating[reactive_id]
+    return 0
 
 
 def set_computed_evaluating(reactive_id: int, value: int) -> None:
-    index: int = _state_index(reactive_id)
-    _state_evaluating[index] = value
+    _state_evaluating[reactive_id] = value
 
 
 def computed_is_dirty(reactive_id: int) -> int:
-    return _state_dirty[_state_index(reactive_id)]
+    if reactive_id in _state_dirty:
+        return _state_dirty[reactive_id]
+    return 1
 
 
 def set_computed_dirty(reactive_id: int, value: int) -> None:
-    index: int = _state_index(reactive_id)
-    _state_dirty[index] = value
+    _state_dirty[reactive_id] = value
 
 
 def begin_computed(reactive_id: int) -> int:
@@ -221,28 +235,36 @@ def end_computed(previous: int) -> None:
 
 
 def _has_edge(source_id: int, computed_id: int) -> int:
+    if source_id not in _edges:
+        return 0
+    targets: list[int] = _edges[source_id]
     i: int = 0
-    while i < len(_edge_source):
-        if _edge_source[i] == source_id and _edge_computed[i] == computed_id:
+    while i < len(targets):
+        if targets[i] == computed_id:
             return 1
         i = i + 1
     return 0
 
 
-def _has_watch(reactive_id: int, element_id: int) -> int:
-    i: int = 0
-    while i < len(_watch_signal):
-        if _watch_signal[i] == reactive_id and _watch_element[i] == element_id:
-            return 1
-        i = i + 1
-    return 0
+def _add_edge(source_id: int, computed_id: int) -> None:
+    if source_id not in _edges:
+        _edges[source_id] = []
+    _edges[source_id].append(computed_id)
+
+
+def _add_watcher(reactive_id: int, element_id: int) -> None:
+    if reactive_id not in _watchers:
+        _watchers[reactive_id] = IntIndex()
+    watchers: IntIndex = _watchers[reactive_id]
+    if watchers.live == 0 and len(watchers.entries) > 0:
+        _empty_watchers = _empty_watchers - 1
+    watchers.put(element_id, 1)
 
 
 def track_signal(reactive_id: int) -> None:
     if _active_computed != 0:
         if _has_edge(reactive_id, _active_computed) == 0:
-            _edge_source.append(reactive_id)
-            _edge_computed.append(_active_computed)
+            _add_edge(reactive_id, _active_computed)
         return
     owner: BuildOwner | None = current_build_owner()
     if owner is None:
@@ -253,42 +275,61 @@ def track_signal(reactive_id: int) -> None:
     element: Element | None = owner.element_by_id(element_id)
     if element is None:
         return
-    if _has_watch(reactive_id, element_id) == 0:
-        _watch_signal.append(reactive_id)
-        _watch_element.append(element_id)
-    element.note_signal(reactive_id)
+    if element.note_signal(reactive_id) == 1:
+        _add_watcher(reactive_id, element_id)
 
 
 def _dirty_watchers(reactive_id: int) -> None:
-    i: int = 0
-    while i < len(_watch_signal):
-        if _watch_signal[i] == reactive_id:
-            dirty_element_id(_watch_element[i])
-        i = i + 1
+    if reactive_id not in _watchers:
+        return
+    watchers: IntIndex = _watchers[reactive_id]
+    for element_id in watchers.entries:
+        if watchers.entries[element_id] >= 0:
+            dirty_element_id(element_id)
 
 
 def notify_signal(reactive_id: int) -> None:
     _dirty_watchers(reactive_id)
+    if reactive_id not in _edges:
+        return
+    targets: list[int] = _edges[reactive_id]
     i: int = 0
-    while i < len(_edge_source):
-        if _edge_source[i] == reactive_id:
-            child: int = _edge_computed[i]
-            set_computed_dirty(child, 1)
-            _dirty_watchers(child)
+    while i < len(targets):
+        child: int = targets[i]
+        set_computed_dirty(child, 1)
+        _dirty_watchers(child)
         i = i + 1
 
 
-def forget_element_signals(element_id: int) -> None:
-    signals: list[int] = []
-    elements: list[int] = []
+def signal_watcher_total() -> int:
+    total: int = 0
+    for reactive_id in _watchers:
+        total = total + _watchers[reactive_id].live
+    return total
+
+
+def _compact_watchers() -> None:
+    fresh: dict[int, IntIndex] = {}
+    for reactive_id in _watchers:
+        if _watchers[reactive_id].live > 0:
+            fresh[reactive_id] = _watchers[reactive_id]
+    _watchers = fresh
+    _empty_watchers = 0
+
+
+def forget_element_signals(element_id: int, signal_ids: list[int]) -> None:
     i: int = 0
-    while i < len(_watch_element):
-        if _watch_element[i] != element_id:
-            signals.append(_watch_signal[i])
-            elements.append(_watch_element[i])
+    while i < len(signal_ids):
+        reactive_id: int = signal_ids[i]
+        if reactive_id in _watchers:
+            watchers: IntIndex = _watchers[reactive_id]
+            was_live: int = watchers.live
+            watchers.remove(element_id)
+            if was_live > 0 and watchers.live == 0:
+                _empty_watchers = _empty_watchers + 1
         i = i + 1
-    _watch_signal = signals
-    _watch_element = elements
+    if _empty_watchers > 256 and _empty_watchers * 2 > len(_watchers):
+        _compact_watchers()
 
 
 _next_owner_id: int = 0
@@ -305,6 +346,7 @@ def retire_owner(owner: BuildOwner) -> None:
     owner.key_elements = []
     owner.mounted_ids = []
     owner.mounted_elements = []
+    owner.mounted_index = IntIndex()
     kept: list[BuildOwner] = []
     i: int = 0
     while i < len(_owners):
@@ -321,6 +363,7 @@ class BuildOwner:
     key_elements: list[Element]
     mounted_ids: list[int]
     mounted_elements: list[Element]
+    mounted_index: IntIndex
     widgets_built: int
     elements_updated: int
 
@@ -331,6 +374,7 @@ class BuildOwner:
         self.key_elements = []
         self.mounted_ids = []
         self.mounted_elements = []
+        self.mounted_index = IntIndex()
         self.widgets_built = 0
         self.elements_updated = 0
         _owners.append(self)
@@ -384,29 +428,33 @@ class BuildOwner:
         self.key_elements = elements
 
     def register_element(self, element: Element) -> None:
-        i: int = 0
-        while i < len(self.mounted_ids):
-            if self.mounted_ids[i] == element.element_id:
-                self.mounted_elements[i] = element
-                return
-            i = i + 1
+        index: int = self.mounted_index.get(element.element_id)
+        if index >= 0:
+            self.mounted_elements[index] = element
+            return
+        self.mounted_index.put(element.element_id, len(self.mounted_ids))
         self.mounted_ids.append(element.element_id)
         self.mounted_elements.append(element)
 
     def unregister_element(self, element_id: int) -> None:
-        ids: list[int] = []
-        elements: list[Element] = []
-        i: int = 0
-        while i < len(self.mounted_ids):
-            if self.mounted_ids[i] != element_id:
-                ids.append(self.mounted_ids[i])
-                elements.append(self.mounted_elements[i])
-            i = i + 1
-        self.mounted_ids = ids
-        self.mounted_elements = elements
+        index: int = self.mounted_index.get(element_id)
+        if index < 0:
+            return
+        last: int = len(self.mounted_ids) - 1
+        if index != last:
+            moved_id: int = self.mounted_ids[last]
+            self.mounted_ids[index] = moved_id
+            self.mounted_elements[index] = self.mounted_elements[last]
+            self.mounted_index.put(moved_id, index)
+        self.mounted_ids.pop()
+        self.mounted_elements.pop()
+        self.mounted_index.remove(element_id)
 
     def drop_element(self, element_id: int) -> None:
+        found: Element | None = self.element_by_id(element_id)
         self.unregister_element(element_id)
+        if found is not None and not found.in_dirty:
+            return
         kept: list[Element] = []
         i: int = 0
         while i < len(self.dirty):
@@ -419,12 +467,10 @@ class BuildOwner:
         retire_owner(self)
 
     def element_by_id(self, element_id: int) -> Element | None:
-        i: int = 0
-        while i < len(self.mounted_ids):
-            if self.mounted_ids[i] == element_id:
-                return self.mounted_elements[i]
-            i = i + 1
-        return None
+        index: int = self.mounted_index.get(element_id)
+        if index < 0:
+            return None
+        return self.mounted_elements[index]
 
     def dirty_element_id(self, element_id: int) -> None:
         found: Element | None = self.element_by_id(element_id)
@@ -459,6 +505,8 @@ class Element:
     has_press: bool
     focus_node: FocusNode | None
     signal_ids: list[int]
+    stale_signal_ids: list[int]
+    routes: RouteOps | None
     scheduler: Scheduler | None
 
     def __init__(self) -> None:
@@ -481,6 +529,8 @@ class Element:
         self.has_press = False
         self.focus_node = None
         self.signal_ids = []
+        self.stale_signal_ids = []
+        self.routes = None
         self.scheduler = None
 
     def mount(self, parent: Element | None, widget: Widget) -> None:
@@ -514,123 +564,50 @@ class Element:
     def rebuild(self) -> None:
         pass
 
-    def boot_home(self, page: Widget) -> None:
-        pass
-
-    def push_page(self, name: str, page: Widget) -> None:
-        pass
-
-    def pop_page(self) -> None:
-        pass
-
-    def replace_page(self, name: str, page: Widget) -> None:
-        pass
-
-    def can_pop_page(self) -> int:
-        return 0
-
-    def set_page(self, page: Widget) -> None:
-        pass
-
-    def push_entry(self, page: Widget) -> None:
-        pass
-
-    def pop_entry(self) -> None:
-        pass
-
-    def push_entry_with_back(self, page: Widget, on_back: () -> None) -> None:
-        pass
-
-    def system_pop_entry(self) -> int:
-        return 0
-
-    def handle_system_overlay_back(self) -> int:
-        i: int = len(self.children) - 1
-        while i >= 0:
-            if self.children[i].handle_system_overlay_back() == 1:
-                return 1
-            i = i - 1
-        return 0
-
-    def handle_system_route_back(self) -> int:
-        i: int = len(self.children) - 1
-        while i >= 0:
-            if self.children[i].handle_system_route_back() == 1:
-                return 1
-            i = i - 1
-        return 0
-
-    def can_begin_interactive_route(self) -> int:
-        i: int = len(self.children) - 1
-        while i >= 0:
-            if self.children[i].can_begin_interactive_route() == 1:
-                return 1
-            i = i - 1
-        return 0
-
-    def begin_interactive_route(self) -> int:
-        i: int = len(self.children) - 1
-        while i >= 0:
-            if self.children[i].begin_interactive_route() == 1:
-                return 1
-            i = i - 1
-        return 0
-
-    def update_interactive_route(self, progress: float) -> int:
-        i: int = len(self.children) - 1
-        while i >= 0:
-            if self.children[i].update_interactive_route(progress) == 1:
-                return 1
-            i = i - 1
-        return 0
-
-    def finish_interactive_route(self, commit: int) -> int:
-        i: int = len(self.children) - 1
-        while i >= 0:
-            if self.children[i].finish_interactive_route(commit) == 1:
-                return 1
-            i = i - 1
-        return 0
-
-    def handle_platform_route(self, request: PlatformRouteRequest) -> int:
-        i: int = len(self.children) - 1
-        while i >= 0:
-            if self.children[i].handle_platform_route(request) == 1:
-                return 1
-            i = i - 1
-        return 0
-
-    def set_platform_route_resolver(self, resolver: (PlatformRouteRequest) -> Widget | None) -> None:
-        pass
-
-    def restoration_active(self) -> int:
-        return 0
-
-    def set_restoration(self, resolver: (str) -> Widget | None, enabled: int) -> None:
-        pass
-
-    def restore_encoded(self, encoded: str) -> int:
-        return 0
-
-    def entry_count(self) -> int:
-        return 0
-
-    def route_names(self) -> list[str]:
-        empty: list[str] = []
-        return empty
-
-    def note_signal(self, reactive_id: int) -> None:
+    def note_signal(self, reactive_id: int) -> int:
         i: int = 0
         while i < len(self.signal_ids):
             if self.signal_ids[i] == reactive_id:
-                return
+                return 0
             i = i + 1
         self.signal_ids.append(reactive_id)
+        return 1
 
     def drop_signals(self) -> None:
-        forget_element_signals(self.element_id)
+        if len(self.stale_signal_ids) > 0:
+            forget_element_signals(self.element_id, self.stale_signal_ids)
+            self.stale_signal_ids = []
+        if len(self.signal_ids) == 0:
+            return
+        forget_element_signals(self.element_id, self.signal_ids)
         self.signal_ids = []
 
+    def begin_signals(self) -> None:
+        if len(self.stale_signal_ids) > 0:
+            forget_element_signals(self.element_id, self.stale_signal_ids)
+        self.stale_signal_ids = self.signal_ids
+        self.signal_ids = []
+
+    def commit_signals(self) -> None:
+        if len(self.stale_signal_ids) == 0:
+            return
+        gone: list[int] = []
+        i: int = 0
+        while i < len(self.stale_signal_ids):
+            reactive_id: int = self.stale_signal_ids[i]
+            j: int = 0
+            kept: bool = False
+            while j < len(self.signal_ids):
+                if self.signal_ids[j] == reactive_id:
+                    kept = True
+                    break
+                j = j + 1
+            if not kept:
+                gone.append(reactive_id)
+            i = i + 1
+        self.stale_signal_ids = []
+        if len(gone) > 0:
+            forget_element_signals(self.element_id, gone)
 
     def begin_scope(self) -> None:
         owner: BuildOwner | None = self.owner
@@ -639,6 +616,7 @@ class Element:
         push_build_scope(owner, self.element_id)
 
     def end_scope(self) -> None:
+        self.commit_signals()
         if self.owner is None:
             return
         pop_build_scope()
@@ -651,6 +629,7 @@ class Element:
             widget._unpublish_inherited(self)
         self.drop_signals()
         self._unlink_dependents()
+        self.routes = None
         self.unmounted = True
         i: int = 0
         while i < len(self.children):
@@ -765,13 +744,13 @@ class Element:
         while ni <= suffix_new:
             token_new: str = _key_token(new_widgets[ni])
             if token_new != "":
-                if token_new in keyed:
+                if token_new in keyed and keyed[token_new] >= 0:
                     oi: int = keyed[token_new]
                     if used[oi] == 0 and _can_update(old[oi], new_widgets[ni]):
                         old[oi].update(new_widgets[ni])
                         result[ni] = old[oi]
                         used[oi] = 1
-                        del keyed[token_new]
+                        keyed[token_new] = -1
                     else:
                         raise FrameworkError("Widget reused with incompatible key")
                 else:
@@ -1082,7 +1061,7 @@ class StatelessElement(Element):
         widget: Widget | None = self.widget
         if widget is None:
             return
-        self.drop_signals()
+        self.begin_signals()
         self.begin_scope()
         self.rebuild_count = self.rebuild_count + 1
         self._count_build()
@@ -1117,7 +1096,7 @@ class StatefulElement(Element):
         state: State | None = self.state
         if state is None:
             return
-        self.drop_signals()
+        self.begin_signals()
         self.begin_scope()
         self.rebuild_count = self.rebuild_count + 1
         self._count_build()
@@ -1158,7 +1137,7 @@ class RenderElement(Element):
         widget: Widget | None = self.widget
         if widget is None:
             return
-        self.drop_signals()
+        self.begin_signals()
         self.begin_scope()
         self.rebuild_count = self.rebuild_count + 1
         self._count_update()
@@ -1209,7 +1188,7 @@ class ParentDataElement(Element):
         widget: Widget | None = self.widget
         if widget is None:
             return
-        self.drop_signals()
+        self.begin_signals()
         self.begin_scope()
         self.rebuild_count = self.rebuild_count + 1
         self._count_update()
@@ -1292,6 +1271,90 @@ def _can_update(old: Element, widget: Widget) -> bool:
     if left is None or right is None:
         return False
     return left.equals(right)
+
+
+def route_overlay_back(element: Element) -> int:
+    ops: RouteOps | None = element.routes
+    if ops is not None:
+        return ops.handle_system_overlay_back()
+    i: int = len(element.children) - 1
+    while i >= 0:
+        if route_overlay_back(element.children[i]) == 1:
+            return 1
+        i = i - 1
+    return 0
+
+
+def route_back(element: Element) -> int:
+    ops: RouteOps | None = element.routes
+    if ops is not None:
+        return ops.handle_system_route_back()
+    i: int = len(element.children) - 1
+    while i >= 0:
+        if route_back(element.children[i]) == 1:
+            return 1
+        i = i - 1
+    return 0
+
+
+def route_can_begin_interactive(element: Element) -> int:
+    ops: RouteOps | None = element.routes
+    if ops is not None:
+        return ops.can_begin_interactive_route()
+    i: int = len(element.children) - 1
+    while i >= 0:
+        if route_can_begin_interactive(element.children[i]) == 1:
+            return 1
+        i = i - 1
+    return 0
+
+
+def route_begin_interactive(element: Element) -> int:
+    ops: RouteOps | None = element.routes
+    if ops is not None:
+        return ops.begin_interactive_route()
+    i: int = len(element.children) - 1
+    while i >= 0:
+        if route_begin_interactive(element.children[i]) == 1:
+            return 1
+        i = i - 1
+    return 0
+
+
+def route_update_interactive(element: Element, progress: float) -> int:
+    ops: RouteOps | None = element.routes
+    if ops is not None:
+        return ops.update_interactive_route(progress)
+    i: int = len(element.children) - 1
+    while i >= 0:
+        if route_update_interactive(element.children[i], progress) == 1:
+            return 1
+        i = i - 1
+    return 0
+
+
+def route_finish_interactive(element: Element, commit: int) -> int:
+    ops: RouteOps | None = element.routes
+    if ops is not None:
+        return ops.finish_interactive_route(commit)
+    i: int = len(element.children) - 1
+    while i >= 0:
+        if route_finish_interactive(element.children[i], commit) == 1:
+            return 1
+        i = i - 1
+    return 0
+
+
+def route_platform(element: Element, request: PlatformRouteRequest) -> int:
+    ops: RouteOps | None = element.routes
+    if ops is not None:
+        return ops.handle_platform_route(request)
+    i: int = len(element.children) - 1
+    while i >= 0:
+        if route_platform(element.children[i], request) == 1:
+            return 1
+        i = i - 1
+    return 0
 
 
 def _sort_elements(items: list[Element]) -> None:

@@ -1,0 +1,83 @@
+import nox.test
+from aura.testing.tester import WidgetTester
+from aura.text import Text
+from aura.widgets import BuildContext, Element, Navigator, Overlay, Route, State, StatefulWidget, Widget, navigator_handle
+from aura.widgets.framework import route_back, route_overlay_back
+from aura.widgets.navigator import route_names_under
+from aura.widgets.type_ids import alloc_type_id
+
+TYPE_OPENER: int = alloc_type_id()
+openers: list[OpenerState] = []
+
+
+class OpenerState(State):
+    def __init__(self) -> None:
+        super().__init__()
+        openers.append(self)
+
+    def push(self, name: str) -> None:
+        current: Element | None = self.element
+        if current is None:
+            raise Exception("missing opener element")
+        navigator_handle(BuildContext(current)).push(Route(name, Text(name)))
+
+    def build(self, context: BuildContext) -> Widget:
+        return Text("opener")
+
+
+class Opener(StatefulWidget):
+    def __init__(self) -> None:
+        super().__init__(TYPE_OPENER, None)
+
+    def create_state(self) -> State:
+        return OpenerState()
+
+
+def require_root(tester: WidgetTester) -> Element:
+    root: Element | None = tester.pump.root
+    if root is None:
+        raise Exception("missing root")
+    return root
+
+
+def check_two_windows() -> None:
+    first: WidgetTester = WidgetTester()
+    second: WidgetTester = WidgetTester()
+    first.pump_widget(Navigator(Opener()), 200.0, 100.0)
+    second.pump_widget(Navigator(Opener()), 200.0, 100.0)
+    nox.test.assert_eq_int(len(openers), 2, "one opener per window")
+    openers[len(openers) - 2].push("a1")
+    openers[len(openers) - 1].push("b1")
+    openers[len(openers) - 1].push("b2")
+    first.pump_frame()
+    second.pump_frame()
+    nox.test.assert_eq_int(len(route_names_under(require_root(first))), 2, "first window has two routes")
+    nox.test.assert_eq_int(len(route_names_under(require_root(second))), 3, "second window has three routes")
+    nox.test.assert_eq_int(route_back(require_root(first)), 1, "back is handled in the first window")
+    first.pump_frame()
+    nox.test.assert_eq_int(len(route_names_under(require_root(first))), 1, "first window popped")
+    nox.test.assert_eq_int(len(route_names_under(require_root(second))), 3, "second window untouched by first window back")
+    nox.test.assert_eq_int(route_back(require_root(first)), 0, "root route does not pop")
+    nox.test.assert_eq_int(route_back(require_root(second)), 1, "back is handled in the second window")
+    second.pump_frame()
+    nox.test.assert_eq_int(len(route_names_under(require_root(second))), 2, "second window popped once")
+    nox.test.assert_eq_int(len(route_names_under(require_root(first))), 1, "first window still untouched")
+
+
+def check_capability_lifecycle() -> None:
+    tester: WidgetTester = WidgetTester()
+    tester.pump_widget(Overlay(Navigator(Opener())), 200.0, 100.0)
+    overlay_element: Element = require_root(tester)
+    nox.test.assert_true(overlay_element.routes is not None, "overlay registers its route capability")
+    nav_element: Element = overlay_element.children[0].children[0]
+    nox.test.assert_true(nav_element.routes is not None, "navigator registers its route capability")
+    nox.test.assert_eq_int(route_overlay_back(overlay_element), 0, "nothing to dismiss without entries")
+    tester.pump.mount(Text("replacement"), 200.0, 100.0)
+    nox.test.assert_true(overlay_element.unmounted, "old overlay unmounted")
+    nox.test.assert_true(overlay_element.routes is None, "unmount drops the overlay capability")
+    nox.test.assert_true(nav_element.routes is None, "unmount drops the navigator capability")
+
+
+check_two_windows()
+check_capability_lifecycle()
+print("route ops ok")

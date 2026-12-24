@@ -42,6 +42,14 @@ files_element: int = 0
 blocked_name: str = ""
 
 
+def current_drop_id() -> int:
+    return files_drop_id
+
+
+def last_dragged() -> str:
+    return last_drag
+
+
 def block_open(name: str) -> None:
     blocked_name = name
     if files_element != 0:

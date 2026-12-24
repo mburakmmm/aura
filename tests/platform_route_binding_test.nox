@@ -3,6 +3,7 @@ from aura.core.diagnostics import FrameworkError
 from aura.platform.bridge import post_platform_route
 from aura.runtime.binding import Binding
 from aura.text import Text
+from aura.widgets.navigator import route_names_under
 from aura.widgets import PLATFORM_ROUTE_APP_LINK, PLATFORM_ROUTE_INTENT, Element, Navigator, PlatformRouteRequest, Widget
 
 linked_location: str = ""
@@ -18,16 +19,7 @@ def resolve_link(request: PlatformRouteRequest) -> Widget | None:
 
 
 def names_of(element: Element) -> list[str]:
-    names: list[str] = element.route_names()
-    if len(names) > 0:
-        return names
-    i: int = 0
-    while i < len(element.children):
-        found: list[str] = names_of(element.children[i])
-        if len(found) > 0:
-            return found
-        i = i + 1
-    return names
+    return route_names_under(element)
 
 
 def require_root(binding: Binding) -> Element:

@@ -7,7 +7,8 @@ from aura.layout.flex import MAIN_MIN, Column
 from aura.rendering.layer import PaintingContext
 from aura.rendering.render_object import HitTestResult, RenderBox
 from aura.text.text import Text
-from aura.widgets.framework import BuildContext, Element, RenderElement, RenderObjectWidget, StatelessWidget, StatefulWidget, State, Widget
+from aura.widgets.platform_route import PlatformRouteRequest
+from aura.widgets.framework import BuildContext, Element, PageSink, RenderElement, RenderObjectWidget, StatelessWidget, StatefulWidget, State, Widget, route_begin_interactive, route_back, route_can_begin_interactive, route_finish_interactive, route_overlay_back, route_platform, route_update_interactive
 from aura.widgets.key import IntValueKey, Key
 from aura.widgets.type_ids import alloc_type_id
 
@@ -21,7 +22,7 @@ TYPE_MENU_ROW: int = alloc_type_id()
 DIM: int = rgba(20, 18, 16, 160)
 
 _overlay_ids: list[int] = []
-_overlay_elements: list[Element] = []
+_overlay_elements: list[OverlayElement] = []
 
 
 def _noop_back() -> None:
@@ -53,7 +54,7 @@ class MenuItem:
         self.on_press = on_press
 
 
-def register_overlay(element: Element) -> None:
+def register_overlay(element: OverlayElement) -> None:
     i: int = 0
     while i < len(_overlay_ids):
         if _overlay_ids[i] == element.element_id:
@@ -66,7 +67,7 @@ def register_overlay(element: Element) -> None:
 
 def unregister_overlay(element_id: int) -> None:
     ids: list[int] = []
-    elements: list[Element] = []
+    elements: list[OverlayElement] = []
     i: int = 0
     while i < len(_overlay_ids):
         if _overlay_ids[i] != element_id:
@@ -77,7 +78,7 @@ def unregister_overlay(element_id: int) -> None:
     _overlay_elements = elements
 
 
-def _overlay_at(element_id: int) -> Element | None:
+def _overlay_at(element_id: int) -> OverlayElement | None:
     i: int = 0
     while i < len(_overlay_ids):
         if _overlay_ids[i] == element_id:
@@ -93,25 +94,25 @@ class OverlayHandle:
         self.element_id = element_id
 
     def push(self, page: Widget) -> None:
-        found: Element | None = _overlay_at(self.element_id)
+        found: OverlayElement | None = _overlay_at(self.element_id)
         if found is None:
             return
         found.push_entry(page)
 
     def push_dismissible(self, page: Widget, on_back: () -> None) -> None:
-        found: Element | None = _overlay_at(self.element_id)
+        found: OverlayElement | None = _overlay_at(self.element_id)
         if found is None:
             return
         found.push_entry_with_back(page, on_back)
 
     def pop(self) -> None:
-        found: Element | None = _overlay_at(self.element_id)
+        found: OverlayElement | None = _overlay_at(self.element_id)
         if found is None:
             return
         found.pop_entry()
 
     def count(self) -> int:
-        found: Element | None = _overlay_at(self.element_id)
+        found: OverlayElement | None = _overlay_at(self.element_id)
         if found is None:
             return 0
         return found.entry_count()
@@ -120,7 +121,7 @@ class OverlayHandle:
 def _lookup(element: Element, depend: int) -> OverlayHandle:
     parent: Element | None = element.parent
     while parent is not None:
-        found: Element | None = _overlay_at(parent.element_id)
+        found: OverlayElement | None = _overlay_at(parent.element_id)
         if found is not None:
             if depend == 1:
                 parent.add_dependent(element)
@@ -210,6 +211,7 @@ class OverlayElement(RenderElement):
         if self.pipeline is not None:
             created.pipeline = self.pipeline
         register_overlay(self)
+        self.routes = self
         widget.seed_overlay(self)
         self.rebuild()
 
@@ -281,33 +283,33 @@ class OverlayElement(RenderElement):
     def handle_system_overlay_back(self) -> int:
         if len(self.entries) > 0:
             top: int = len(self.children) - 1
-            if top >= 0 and self.children[top].handle_system_overlay_back() == 1:
+            if top >= 0 and route_overlay_back(self.children[top]) == 1:
                 return 1
             return self.system_pop_entry()
         if len(self.children) > 0:
-            return self.children[0].handle_system_overlay_back()
+            return route_overlay_back(self.children[0])
         return 0
 
     def handle_system_route_back(self) -> int:
         if len(self.children) == 0:
             return 0
         active: int = len(self.children) - 1
-        return self.children[active].handle_system_route_back()
+        return route_back(self.children[active])
 
     def can_begin_interactive_route(self) -> int:
         if len(self.entries) > 0 or len(self.children) == 0:
             return 0
-        return self.children[0].can_begin_interactive_route()
+        return route_can_begin_interactive(self.children[0])
 
     def begin_interactive_route(self) -> int:
         if len(self.entries) > 0 or len(self.children) == 0:
             return 0
-        return self.children[0].begin_interactive_route()
+        return route_begin_interactive(self.children[0])
 
     def update_interactive_route(self, progress: float) -> int:
         if len(self.entries) > 0 or len(self.children) == 0:
             return 0
-        return self.children[0].update_interactive_route(progress)
+        return route_update_interactive(self.children[0], progress)
 
     def finish_interactive_route(self, commit: int) -> int:
         if len(self.children) == 0:
@@ -315,7 +317,15 @@ class OverlayElement(RenderElement):
         active: int = 0
         if len(self.entries) > 0:
             active = len(self.children) - 1
-        return self.children[active].finish_interactive_route(commit)
+        return route_finish_interactive(self.children[active], commit)
+
+    def handle_platform_route(self, request: PlatformRouteRequest) -> int:
+        i: int = len(self.children) - 1
+        while i >= 0:
+            if route_platform(self.children[i], request) == 1:
+                return 1
+            i = i - 1
+        return 0
 
     def entry_count(self) -> int:
         return len(self.entries)
@@ -334,8 +344,8 @@ class Overlay(StatelessWidget):
     def create_render(self) -> RenderBox | None:
         return RenderOverlay()
 
-    def seed_overlay(self, element: Element) -> None:
-        element.set_page(self.child)
+    def seed_overlay(self, sink: PageSink) -> None:
+        sink.set_page(self.child)
 
 
 class RenderModal(RenderBox):
@@ -557,4 +567,4 @@ def show_menu(context: BuildContext, x: float, y: float, items: list[MenuItem]) 
 
 
 def dismiss_system_overlay(root: Element) -> bool:
-    return root.handle_system_overlay_back() == 1
+    return route_overlay_back(root) == 1

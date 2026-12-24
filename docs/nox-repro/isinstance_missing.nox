@@ -1,0 +1,14 @@
+# Belgelenmiş tasarım kararı (docs/language/classes.md): isinstance yoktur.
+# Gerçek: type error (UndefinedFunction): undefined function or class: isinstance
+class W:
+    n: int
+
+    def __init__(self) -> None:
+        self.n = 1
+
+
+def f(x: W) -> int:
+    return isinstance(x, W)
+
+
+print(f(W()))

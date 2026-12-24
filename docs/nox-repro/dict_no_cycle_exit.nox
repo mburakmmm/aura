@@ -1,0 +1,16 @@
+# Kontrol: dict var ama döngü yok, program çıkar.
+class Node:
+    kids: dict[str, Node]
+
+    def __init__(self) -> None:
+        self.kids = {}
+
+
+def make() -> None:
+    a: Node = Node()
+    b: Node = Node()
+    a.kids["b"] = b
+
+
+make()
+print("no cycle ok")

@@ -1,0 +1,18 @@
+# docs/language/memory.md "no destructor/__del__ method" der. Gerçek: __del__ çalışır.
+class Res:
+    name: str
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    def __del__(self) -> None:
+        print("del " + self.name)
+
+
+def scope() -> None:
+    r: Res = Res("a")
+    print("in scope")
+
+
+scope()
+print("after scope")

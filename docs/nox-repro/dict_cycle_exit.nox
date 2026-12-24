@@ -1,0 +1,16 @@
+# Beklenen: "cycle ok" yazılır ve program çıkar.
+# Gerçek: "cycle ok" yazılır, süreç çıkışta askıda kalır.
+class Node:
+    kids: dict[str, Node]
+
+    def __init__(self) -> None:
+        self.kids = {}
+
+
+def make() -> None:
+    a: Node = Node()
+    a.kids["self"] = a
+
+
+make()
+print("cycle ok")

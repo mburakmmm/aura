@@ -21,7 +21,15 @@
 #include "include/core/SkSurface.h"
 #include "include/ports/SkFontMgr_empty.h"
 
+#if defined(AURA_GPU_METAL)
+#include "paint_gpu.h"
+#include "include/gpu/ganesh/GrDirectContext.h"
+#include "include/gpu/ganesh/SkSurfaceGanesh.h"
+#endif
+
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <vector>
@@ -40,6 +48,139 @@ struct Picture {
 };
 
 sk_sp<SkSurface> g_surface;
+
+#if defined(AURA_GPU_METAL)
+struct GpuState {
+    sk_sp<GrDirectContext> context;
+    bool tried = false;
+    bool surface_is_gpu = false;
+    SkBitmap readback;
+    bool readback_valid = false;
+    void *drawable = nullptr;
+    bool direct = false;
+};
+
+// Bilinçli sızdırılır: statik yıkım sırası Metal nesnelerini süreç çıkışında bozmasın.
+// Serbest bırakma açık işlev aura_paint_gpu_dispose ile yapılır.
+GpuState *g_gpu = nullptr;
+
+int renderer_request(void) {
+    const char *value = std::getenv("AURA_RENDERER");
+    if (value == nullptr || std::strcmp(value, "raster") == 0) {
+        return 0;
+    }
+    if (std::strcmp(value, "metal") == 0) {
+        return 1;
+    }
+    if (std::strcmp(value, "auto") == 0) {
+        return 2;
+    }
+    return 0;
+}
+
+GrDirectContext *gpu_context(void) {
+    if (renderer_request() == 0) {
+        return nullptr;
+    }
+    if (g_gpu == nullptr) {
+        g_gpu = new GpuState();
+    }
+    if (!g_gpu->tried) {
+        g_gpu->tried = true;
+        g_gpu->context = aura_gpu_make_context();
+        if (!g_gpu->context) {
+            std::fprintf(stderr, "aura: Metal baglami kurulamadi, raster kullaniliyor\n");
+        }
+    }
+    return g_gpu->context.get();
+}
+
+bool gpu_surface_active(void) {
+    return g_gpu != nullptr && g_gpu->surface_is_gpu && g_surface;
+}
+
+// Sunulmamış bir drawable kaldıysa (kare yarıda kaldı) bırakır; yüzey önce atılır.
+void gpu_drop_drawable(void) {
+    if (g_gpu == nullptr) {
+        return;
+    }
+    if (g_gpu->direct) {
+        g_surface.reset();
+        g_gpu->surface_is_gpu = false;
+        g_gpu->direct = false;
+    }
+    if (g_gpu->drawable != nullptr) {
+        aura_gpu_present(g_gpu->drawable, 0);
+        g_gpu->drawable = nullptr;
+    }
+}
+
+struct GpuTrace {
+    double wrap_ms = 0.0;
+    double flush_ms = 0.0;
+    double present_ms = 0.0;
+    int frames = 0;
+};
+GpuTrace g_trace;
+
+bool gpu_trace_enabled(void) {
+    const char *value = std::getenv("AURA_GPU_TRACE");
+    return value != nullptr && std::strcmp(value, "1") == 0;
+}
+
+double trace_now_ms(void) {
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void trace_frame_done(void) {
+    g_trace.frames += 1;
+    if (g_trace.frames % 60 == 0) {
+        std::fprintf(stderr, "aura-trace: %d kare, ortalama sarma=%.2f ms flush=%.2f ms sunum=%.2f ms\n", g_trace.frames,
+                     g_trace.wrap_ms / 60.0, g_trace.flush_ms / 60.0, g_trace.present_ms / 60.0);
+        g_trace.wrap_ms = 0.0;
+        g_trace.flush_ms = 0.0;
+        g_trace.present_ms = 0.0;
+    }
+}
+
+bool gpu_sync_requested(void) {
+    const char *value = std::getenv("AURA_GPU_SYNC");
+    return value != nullptr && std::strcmp(value, "1") == 0;
+}
+
+bool gpu_readback(SkPixmap *out) {
+    if (!gpu_surface_active() || g_gpu->direct) {
+        return false;
+    }
+    const char *skip = std::getenv("AURA_NO_READBACK");  // yalnız ölçüm: CPU'ya geri okumayı atlar
+    if (skip != nullptr && std::strcmp(skip, "1") == 0) {
+        return false;
+    }
+    if (!g_gpu->readback_valid) {
+        SkImageInfo info = g_surface->imageInfo();
+        if (g_gpu->readback.width() != info.width() || g_gpu->readback.height() != info.height()) {
+            g_gpu->readback.reset();
+            if (!g_gpu->readback.tryAllocPixels(info)) {
+                return false;
+            }
+        }
+        if (!g_surface->readPixels(g_gpu->readback.pixmap(), 0, 0)) {
+            return false;
+        }
+        g_gpu->readback_valid = true;
+    }
+    return g_gpu->readback.peekPixels(out);
+}
+#endif
+
+bool surface_pixmap(SkPixmap *out) {
+#if defined(AURA_GPU_METAL)
+    if (gpu_surface_active()) {
+        return gpu_readback(out);
+    }
+#endif
+    return g_surface && g_surface->peekPixels(out);
+}
 SkPathBuilder g_path;
 double g_scale = 1.0;
 int g_opacity = 0;
@@ -196,6 +337,36 @@ extern "C" int aura_paint_begin(int64_t width, int64_t height, double scale) {
     g_path.reset();
     ensure_font();
     info = SkImageInfo::Make(static_cast<int>(width), static_cast<int>(height), kRGBA_8888_SkColorType, kPremul_SkAlphaType);
+#if defined(AURA_GPU_METAL)
+    {
+        GrDirectContext *context = gpu_context();
+        gpu_drop_drawable();
+        if (context != nullptr) {
+            if (g_surface && g_gpu->surface_is_gpu && g_surface->width() == info.width() && g_surface->height() == info.height()) {
+                g_surface->getCanvas()->restoreToCount(1);
+                g_surface->getCanvas()->resetMatrix();
+                g_gpu->readback_valid = false;
+                return 0;
+            }
+            g_surface = SkSurfaces::RenderTarget(context, skgpu::Budgeted::kNo, info);
+            if (g_surface) {
+                static bool announced = false;
+                if (!announced) {
+                    announced = true;
+                    std::fprintf(stderr, "aura: renderer=metal\n");
+                }
+                g_gpu->surface_is_gpu = true;
+                g_gpu->readback_valid = false;
+                return 0;
+            }
+            std::fprintf(stderr, "aura: GPU yuzeyi kurulamadi, raster kullaniliyor\n");
+            g_gpu->surface_is_gpu = false;
+            g_gpu->context.reset();
+        } else if (g_gpu != nullptr) {
+            g_gpu->surface_is_gpu = false;
+        }
+    }
+#endif
     g_surface = SkSurfaces::Raster(info);
     if (!g_surface) {
         return -1;
@@ -540,18 +711,166 @@ extern "C" int aura_paint_image(int64_t image, double x, double y, double w, dou
 }
 
 extern "C" int aura_paint_end(void) {
+#if defined(AURA_GPU_METAL)
+    if (gpu_trace_enabled()) {
+        static double window_start = 0.0;
+        static int window_frames = 0;
+        const double now = trace_now_ms();
+        if (window_frames == 0) {
+            window_start = now;
+        }
+        window_frames += 1;
+        if (window_frames == 120) {
+            std::fprintf(stderr, "aura-trace: kare hizi %.1f fps (%s)\n", 120.0 * 1000.0 / (now - window_start), gpu_surface_active() ? (g_gpu->direct ? "metal dogrudan" : "metal offscreen") : "raster");
+            window_frames = 0;
+        }
+    }
+#endif
     while (g_opacity > 0) {
         if (g_surface) {
             g_surface->getCanvas()->restore();
         }
         g_opacity -= 1;
     }
+#if defined(AURA_GPU_METAL)
+    if (gpu_surface_active() && g_gpu->context) {
+        const double flush_started = gpu_trace_enabled() ? trace_now_ms() : 0.0;
+        if (gpu_sync_requested() && !g_gpu->direct) {
+            // Ölçüm: offscreen çizimin GPU'da bitmesini bekle (geri okuma olmadan).
+            g_gpu->context->flushAndSubmit(g_surface.get(), GrSyncCpu::kYes);
+        } else {
+            skgpu::ganesh::FlushAndSubmit(g_surface.get());
+        }
+        if (gpu_trace_enabled()) {
+            g_trace.flush_ms += trace_now_ms() - flush_started;
+        }
+    }
+#endif
     return g_surface ? 0 : -1;
+}
+
+extern "C" int aura_paint_gpu_available(void) {
+#if defined(AURA_GPU_METAL)
+    return gpu_context() != nullptr ? 1 : 0;
+#else
+    return 0;
+#endif
+}
+
+// Dönüş: 0 doğrudan katman yüzeyi, 1 bu kare çizim yüzeyi alınamadı (offscreen, sunulmaz), -1 hata.
+extern "C" int aura_paint_begin_layer(int64_t width, int64_t height, double scale, void *layer) {
+#if defined(AURA_GPU_METAL)
+    GrDirectContext *context = nullptr;
+    if (width <= 0 || height <= 0 || width > 16384 || height > 16384 || layer == nullptr) {
+        return -1;
+    }
+    context = gpu_context();
+    if (context == nullptr) {
+        return -1;
+    }
+    gpu_drop_drawable();
+    g_scale = scale < 1.0 ? 1.0 : scale;
+    g_opacity = 0;
+    g_clip = 0;
+    g_path.reset();
+    ensure_font();
+    const double wrap_started = gpu_trace_enabled() ? trace_now_ms() : 0.0;
+    g_gpu->drawable = nullptr;
+    g_surface = aura_gpu_wrap_layer(context, layer, &g_gpu->drawable);
+    if (gpu_trace_enabled()) {
+        g_trace.wrap_ms += trace_now_ms() - wrap_started;
+    }
+    if (!g_surface) {
+        std::fprintf(stderr, "aura: katman yuzeyi alinamadi, bu kare atlandi\n");
+        if (aura_paint_begin(width, height, scale) < 0) {
+            return -1;
+        }
+        return 1;
+    }
+    {
+        static bool announced_layer = false;
+        if (!announced_layer) {
+            announced_layer = true;
+            std::fprintf(stderr, "aura: renderer=metal present=layer\n");
+        }
+    }
+    g_gpu->surface_is_gpu = true;
+    g_gpu->direct = true;
+    g_gpu->readback_valid = false;
+    return 0;
+#else
+    (void)width;
+    (void)height;
+    (void)scale;
+    (void)layer;
+    return -1;
+#endif
+}
+
+// Yalnız test: aura_paint_end ile aura_paint_present arasında doğrudan yüzeyin bir pikselini okur (ARGB).
+extern "C" int aura_paint_debug_drawable_pixel(int x, int y, uint32_t *argb) {
+#if defined(AURA_GPU_METAL)
+    if (g_gpu == nullptr || !g_gpu->direct || g_gpu->drawable == nullptr) {
+        return -1;
+    }
+    return aura_gpu_debug_read_drawable(g_gpu->drawable, x, y, argb);
+#else
+    (void)x;
+    (void)y;
+    (void)argb;
+    return -1;
+#endif
+}
+
+extern "C" int aura_paint_present(void) {
+#if defined(AURA_GPU_METAL)
+    if (g_gpu == nullptr || !g_gpu->direct) {
+        return 0;
+    }
+    void *drawable = g_gpu->drawable;
+    g_gpu->drawable = nullptr;
+    g_surface.reset();
+    g_gpu->surface_is_gpu = false;
+    g_gpu->direct = false;
+    const double present_started = gpu_trace_enabled() ? trace_now_ms() : 0.0;
+    aura_gpu_present(drawable, gpu_sync_requested() ? 1 : 0);
+    if (gpu_trace_enabled()) {
+        g_trace.present_ms += trace_now_ms() - present_started;
+        trace_frame_done();
+    }
+#endif
+    return 0;
+}
+
+extern "C" int aura_paint_renderer(void) {
+#if defined(AURA_GPU_METAL)
+    return gpu_surface_active() ? 1 : 0;
+#else
+    return 0;
+#endif
+}
+
+extern "C" int aura_paint_gpu_dispose(void) {
+#if defined(AURA_GPU_METAL)
+    if (g_gpu == nullptr) {
+        return 0;
+    }
+    gpu_drop_drawable();
+    if (g_gpu->surface_is_gpu) {
+        g_surface.reset();
+        g_gpu->surface_is_gpu = false;
+    }
+    g_gpu->readback.reset();
+    g_gpu->readback_valid = false;
+    g_gpu->context.reset();
+    g_gpu->tried = false;
+#endif
+    return 0;
 }
 
 extern "C" const uint8_t *aura_paint_pixels(void) {
     SkPixmap pixmap;
-    if (!g_surface || !g_surface->peekPixels(&pixmap)) {
+    if (!surface_pixmap(&pixmap)) {
         return nullptr;
     }
     return static_cast<const uint8_t *>(pixmap.addr());
@@ -573,7 +892,7 @@ extern "C" int64_t aura_paint_pixel_height(void) {
 
 extern "C" int64_t aura_paint_stride(void) {
     SkPixmap pixmap;
-    if (!g_surface || !g_surface->peekPixels(&pixmap)) {
+    if (!surface_pixmap(&pixmap)) {
         return 0;
     }
     return static_cast<int64_t>(pixmap.rowBytes());

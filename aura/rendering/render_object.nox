@@ -94,6 +94,7 @@ class RenderObject:
     paint_visit_count: int
     layout_count: int
     in_layout_queue: bool
+    in_paint_queue: bool
     painted_serial: int
 
     def __init__(self) -> None:
@@ -105,6 +106,7 @@ class RenderObject:
         self.paint_visit_count = 0
         self.layout_count = 0
         self.in_layout_queue = False
+        self.in_paint_queue = False
         self.painted_serial = 0
 
     def mark_needs_layout(self) -> None:
@@ -973,11 +975,9 @@ class PipelineOwner:
         self.layout_queue.append(box)
 
     def schedule_paint(self, box: RenderBox) -> None:
-        i: int = 0
-        while i < len(self.paint_queue):
-            if self.paint_queue[i].node_id == box.node_id:
-                return
-            i = i + 1
+        if box.in_paint_queue:
+            return
+        box.in_paint_queue = True
         self.paint_queue.append(box)
 
     def defer_layout(self, box: RenderBox) -> None:
@@ -1050,6 +1050,10 @@ class PipelineOwner:
         scene.submit(canvas)
         if current_mode() == MODE_DEBUG:
             _debug_overlay(canvas, root, self.frame_serial)
+        i: int = 0
+        while i < len(self.paint_queue):
+            self.paint_queue[i].in_paint_queue = False
+            i = i + 1
         self.paint_queue = []
         self.paint_depth = 0
         self.phase = PHASE_IDLE

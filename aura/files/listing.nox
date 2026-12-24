@@ -7,7 +7,7 @@ _applied: int = 0
 _revision: int = 0
 _status: int = 0
 _owner: int = 0
-_root: str = ""
+_roots: list[str] = [""]
 _current: str = ""
 _path_a: str = ""
 _path_b: str = ""
@@ -21,12 +21,12 @@ def bind_listing(element_id: int) -> None:
 
 
 def set_listing_root(path: str) -> None:
-    _root = path
+    _roots[0] = path
     _current = path
 
 
 def listing_root() -> str:
-    return _root
+    return _roots[0]
 
 
 def documents_root() -> str:
@@ -60,14 +60,14 @@ def listing_has(name: str) -> int:
 
 
 def entry_count() -> int:
-    if _current != _root and _root != "":
+    if _current != _roots[0] and _roots[0] != "":
         return len(_listing_names) + 1
     return len(_listing_names)
 
 
 def entry_label(index: int) -> str:
     slot: int = index
-    if _current != _root and _root != "":
+    if _current != _roots[0] and _roots[0] != "":
         if index == 0:
             return ".."
         slot = index - 1

@@ -5,6 +5,7 @@ from aura.devtools.performance import format_frame
 from aura.foundation.insets import insets_all
 from aura.layout import Column, Padding, SizedBox
 from aura.layout.virtual_list import ItemSource, ScrollController, VirtualList
+from aura.platform.bridge import mono_time
 from aura.rendering.render_object import RenderBox
 from aura.testing.tester import WidgetTester
 from aura.text import Text
@@ -105,8 +106,11 @@ def bench_reconcile() -> None:
     root = tester.pump.root
     if root is None:
         raise Exception("reconcile")
+    started: float = mono_time()
     root.update(Column(boxes(10000)))
+    update_ms: float = (mono_time() - started) * 1000.0
     tester.pump_frame()
+    print("reconcile update_ms=" + str(update_ms))
     report("reconcile", tester)
 
 
@@ -154,6 +158,43 @@ def bench_signal() -> None:
     report("signal", tester)
 
 
+def readers(sources: list[Signal]) -> list[Widget]:
+    items: list[Widget] = []
+    i: int = 0
+    while i < len(sources):
+        items.append(ReadCount(sources[i]))
+        i = i + 1
+    return items
+
+
+def bench_signal_scale(count: int) -> None:
+    sources: list[Signal] = []
+    i: int = 0
+    while i < count:
+        sources.append(Signal(0))
+        i = i + 1
+    tester: WidgetTester = WidgetTester()
+    tester.pump_widget(Column(readers(sources)), 400.0, 600.0)
+    mount_ms: float = tester.pump.build_ms
+    started: float = mono_time()
+    sources[int(float(count) / 2.0)].set(1)
+    notify_one_ms: float = (mono_time() - started) * 1000.0
+    tester.pump_frame()
+    rebuild_one_ms: float = tester.pump.build_ms
+    rebuilt_one: int = tester.pump.widgets_built
+    if rebuilt_one != 1:
+        raise Exception("signal rebuilt " + str(rebuilt_one) + " widgets, expected 1")
+    started = mono_time()
+    i = 0
+    while i < count:
+        sources[i].set(2)
+        i = i + 1
+    notify_all_ms: float = (mono_time() - started) * 1000.0
+    tester.pump_frame()
+    rebuild_all_ms: float = tester.pump.build_ms
+    print("signal_scale readers=" + str(count) + " mount_ms=" + str(mount_ms) + " notify_one_ms=" + str(notify_one_ms) + " rebuild_one_ms=" + str(rebuild_one_ms) + " notify_all_ms=" + str(notify_all_ms) + " rebuild_all_ms=" + str(rebuild_all_ms) + " rebuilt_one=" + str(rebuilt_one) + " widgets_built_all=" + str(tester.pump.widgets_built))
+
+
 def bench_button() -> None:
     mark: PressMark = PressMark()
     tester: WidgetTester = WidgetTester()
@@ -177,6 +218,10 @@ def run_benchmarks() -> None:
     bench_text()
     bench_animation()
     bench_signal()
+    bench_signal_scale(250)
+    bench_signal_scale(500)
+    bench_signal_scale(1000)
+    bench_signal_scale(2000)
     bench_button()
     set_mode(MODE_RELEASE)
     print("benchmarks ok")

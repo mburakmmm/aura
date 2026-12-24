@@ -42,7 +42,7 @@ run_app(CounterPage())
 ÖNEMLİ:
 
 * Nox’ta doğrulanmamış syntax kullanılmaz.
-* Lambda syntax varsayılmaz.
+* Lambda yalnız kurulu `noxc` ile derlendiği doğrulanarak kullanılır (Nox 2.0.x’te vardır, kapanış değişkenleri yalnız okunur). Bölüm 112.
 * Dinamik Any modeli yaratılmaz.
 * Reflection framework’ün temel mekanizması yapılmaz.
 * Kullanıcı explicit ownership görmez.
@@ -2552,3 +2552,22 @@ framework-independent justification
 ile ayrı Nox issue’su hazırlanır.
 
 Aura implementasyonu o issue çözülene kadar mevcut dil içinde güvenli workaround kullanır veya ilgili özelliği erteler.
+
+⸻
+
+112. Sözleşme ile Gerçek Uygulama Arasındaki Farklar
+
+Bu bölüm 2026-11-06’da kodla ve `noxc` ile doğrulanmıştır. Bu dosyadaki örnekler hedeftir. Kod ve kabul edilmiş ADR’ler farklıysa ADR kazanır; farkı bu bölüm kayda geçirir.
+
+Kod bugün şöyledir:
+
+* `State` jenerik değildir. `class Alt(Taban[int])` Nox 2.1.5’ten beri derlenir; `State[T]`’ye geçmek ayrı bir ADR ister. Widget alanları `create_state` sırasında state kurucusuna kopyalanır (ADR-001, ADR-003).
+* `Signal` tamsayı, `TextSignal` metin tutar. `Computed` tamsayı döner. `Effect` yoktur (ADR-009). Nox 2.0.x’te `Sig[T]` gibi jenerik bir sınıf kurulup alan ve liste elemanı olarak kullanılabiliyor; bu, genel API’yi ekleyen ayrı bir sürüm kararıdır ve 1.0 donmasını bozmaz.
+* Metotlar `self` yazar. `self: Tip` yazımı zorunlu değildir.
+* `Widget` ve `Element` taban sınıfları bugün alana özgü boş metotlar taşır, çünkü Nox’ta `isinstance` ve çalışma zamanı tip testi yoktur. Protokol tipli alan (`Navigates | None`) artık çalışır ve bu yükü taşıyabilir. Karar ayrı bir ADR ister.
+
+Nox 2.0.x’te AGENTS.md yazıldığında olmayan veya bilinmeyen, kurulu `noxc` ile sınanmış özellikler: `lambda`, protokolün değer tipi olması, jenerik sınıf alanı, jenerik metot, `*args`/`**kwargs`, `@property`, sınıf düzeyi sabit, `nonlocal`, çoklu kalıtım, `__del__`. Bunlardan biri yeni bir tasarım kararına girerken önce küçük bir `noxc run` provası yazılır.
+
+Hâlâ geçerli sınırlar: `isinstance` yok, `weakref` yok. Sözlüklü döngü, doğrusal silme ve jenerik taban sınırları Nox 2.1’de kalktı (`docs/nox-uyumu.md`); ADR-001’in paralel liste kuralı bir ADR ile değişene kadar sürer.
+
+Nox sürüm aralığı `toolchain/manifest.json` içinde yazılır. Sınanan aralık 2.0.188–2.9.23’tür; bu bölüm Nox’u değiştirme izni vermez (bölüm 76 ve 111).

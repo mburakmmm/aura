@@ -6,6 +6,7 @@ from aura.layout import Column, SizedBox
 from aura.testing.tester import WidgetTester
 from aura.text import Text
 from aura.widgets import PLATFORM_ROUTE_APP_LINK, PLATFORM_ROUTE_INTENT, BuildContext, DialogResult, Element, Navigator, NavigatorHandle, Overlay, PlatformRouteRequest, Route, RouteStackSnapshot, State, StatefulWidget, StatelessWidget, Widget, decode_route_stack, navigator_handle, show_dialog
+from aura.widgets.framework import route_begin_interactive, route_can_begin_interactive, route_finish_interactive, route_update_interactive
 from aura.widgets.type_ids import alloc_type_id
 
 TYPE_HOME: int = alloc_type_id()
@@ -186,20 +187,20 @@ tester.pump.dispatch(EVENT_SYSTEM_BACK, 0.0, 0.0, BACK_PHASE_CANCEL, "")
 nox.test.assert_true(not tester.pump.system_back_active, "predictive back cancel clears preview state")
 nox.test.assert_true(handle_of(require_state()).can_pop(), "predictive cancel preserves route")
 root: Element = root_element(tester)
-nox.test.assert_eq_int(root.can_begin_interactive_route(), 1, "active route offers interactive pop")
-nox.test.assert_eq_int(root.begin_interactive_route(), 1, "interactive pop transaction begins")
-nox.test.assert_eq_int(root.update_interactive_route(0.5), 1, "interactive progress reaches active navigator")
+nox.test.assert_eq_int(route_can_begin_interactive(root), 1, "active route offers interactive pop")
+nox.test.assert_eq_int(route_begin_interactive(root), 1, "interactive pop transaction begins")
+nox.test.assert_eq_int(route_update_interactive(root, 0.5), 1, "interactive progress reaches active navigator")
 tester.pump_frame()
 nox.test.assert_eq_int(painted(tester, "Home"), 1, "interactive preview paints previous route")
 nox.test.assert_eq_int(painted(tester, "Detail"), 1, "interactive preview keeps active route")
 nox.test.assert_true(handle_of(require_state()).can_pop(), "preview does not mutate route stack")
-nox.test.assert_eq_int(root.finish_interactive_route(0), 1, "interactive cancel is consumed")
+nox.test.assert_eq_int(route_finish_interactive(root, 0), 1, "interactive cancel is consumed")
 tester.pump_frame()
 nox.test.assert_eq_int(painted(tester, "Home"), 0, "cancel hides previous route preview")
 nox.test.assert_eq_int(painted(tester, "Detail"), 1, "cancel preserves active route")
-nox.test.assert_eq_int(root.begin_interactive_route(), 1, "interactive commit fixture begins")
-nox.test.assert_eq_int(root.update_interactive_route(0.75), 1, "interactive commit fixture advances")
-nox.test.assert_eq_int(root.finish_interactive_route(1), 1, "interactive commit is consumed")
+nox.test.assert_eq_int(route_begin_interactive(root), 1, "interactive commit fixture begins")
+nox.test.assert_eq_int(route_update_interactive(root, 0.75), 1, "interactive commit fixture advances")
+nox.test.assert_eq_int(route_finish_interactive(root, 1), 1, "interactive commit is consumed")
 nox.test.assert_eq_int(painted(tester, "Detail"), 1, "interactive commit waits for build phase")
 tester.pump_frame()
 nox.test.assert_eq_int(painted(tester, "Home"), 1, "interactive commit pops on next frame")

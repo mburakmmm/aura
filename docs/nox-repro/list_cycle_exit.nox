@@ -1,0 +1,15 @@
+# Kontrol: aynı döngü list ile kurulunca program çıkar.
+class Node:
+    kids: list[Node]
+
+    def __init__(self) -> None:
+        self.kids = []
+
+
+def make() -> None:
+    a: Node = Node()
+    a.kids.append(a)
+
+
+make()
+print("cycle ok")

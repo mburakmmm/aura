@@ -12,7 +12,7 @@ from aura.testing.tester import WidgetTester
 from aura.text.measure import measure_width
 from aura.text.rich import RichText, TextRun
 from aura.widgets.framework import Element
-from examples.files.page import FilesPage, files_drop_id, hide_preview, last_drag, release_preview
+from examples.files.page import FilesPage, current_drop_id, hide_preview, last_dragged, release_preview
 from nox.fs import copy, create_dir, exists, is_dir, read_dir, remove_file, write_string
 from nox.os import arg, arg_count
 from nox.path import join
@@ -288,7 +288,7 @@ def self_check() -> None:
         folder: RenderBox = require_box(find_label(binding.pump.view, "child"), "child")
         binding.post_file(folder.absolute_x() + 8.0, folder.absolute_y() + 4.0, join(WORK, "anchor.txt"))
         host.frame()
-        if drop_path(files_drop_id) != join(WORK, "anchor.txt"):
+        if drop_path(current_drop_id()) != join(WORK, "anchor.txt"):
             fail("drop on the list missed")
         if host.alive_count() != 1:
             fail("a text file opened a preview")
@@ -317,7 +317,7 @@ def self_check() -> None:
         post_mouse(binding.surface.handle, EVENT_POINTER_MOVE, note.absolute_x() + 48.0, note.absolute_y() + 4.0, 1)
         post_mouse(binding.surface.handle, EVENT_POINTER_UP, note.absolute_x() + 48.0, note.absolute_y() + 4.0, 1)
         host.frame()
-        if last_drag != join(WORK, "note.md"):
+        if last_dragged() != join(WORK, "note.md"):
             fail("markdown file did not drag")
         if host.alive_count() != 1:
             fail("dragging a markdown file opened it")
@@ -362,7 +362,7 @@ def self_check() -> None:
             fail("preview window stayed open")
         binding.post_file(require_box(find_role(binding.pump.view, "drop"), "drop").absolute_x() + 4.0, require_box(find_role(binding.pump.view, "drop"), "drop").absolute_y() + 4.0, FIXTURE)
         host.frame()
-        if drop_path(files_drop_id) != FIXTURE:
+        if drop_path(current_drop_id()) != FIXTURE:
             fail("dropped file missed the queue")
         if host.alive_count() != 2:
             fail("dropped image did not open a preview")

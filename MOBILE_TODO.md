@@ -1,6 +1,6 @@
 # Aura mobil uyarlama ana TODO listesi
 
-> Durum tarihi: 5 Kasım 2026  
+> Durum tarihi: 6 Kasım 2026  
 > Kapsam: Aura framework, iOS/Android host kabukları, ortak mobil API,
 > rendering, input, erişilebilirlik, araçlar, paketleme ve yayın kapıları.  
 > Kapsam dışı: Nox derleyicisi, Nox mobil target/runtime implementasyonu.
@@ -19,6 +19,17 @@ Mimari sınırı değiştiren implementasyon ilgili ADR kabul edilmeden başlama
 
 Bir görev yalnız kod yazıldığı için tamamlanmış sayılmaz. İlgili test, cihaz
 kanıtı, ownership kontrolü, doküman ve geriye uyumluluk kapısı da geçmelidir.
+
+## Özet (6 Kasım 2026)
+
+| İşaret | Madde |
+| --- | ---: |
+| `[x]` kanıtlı | 287 |
+| `[~]` kısmi | 33 |
+| `[ ]` başlanmadı | 234 |
+| `[!]` dış bekleme | 30 |
+
+`[!]` maddeleri fiziksel cihaz, mağaza hesabı veya imza anahtarı ister. Bunları tek başına kod yazarak kapatmak mümkün değil. Geri kalan `[ ]` ve `[~]` maddeleri kod, test veya ölçümle kapanır. Sayılar yalnız satır başındaki işaretleri sayar; bu bölüm her sürümde yeniden hesaplanır.
 
 ## Değişmez uygulama sınırları
 
@@ -78,7 +89,7 @@ metnidir.
   düzenleme, başlık rotoru, 33 öğelik chooser, öneri çubuğu ve klavye Done
   görüldü. Counter, Chat ve Settings için aynı tur yok. Özel rotor eylemi açık.
 - [ ] Süreç ölümü sonrası düzenlenmiş metin.
-- [ ] iPad, soğuk açılış ölçümü, 10.000 satır Chat döndürmesi.
+- [!] iPad, soğuk açılış ölçümü, 10.000 satır Chat döndürmesi.
 
 ## Kritik yol
 
@@ -589,7 +600,7 @@ M0 kaynak ve ADR
   Debug çerçevesi, Profile süre şeridi ve Release temiz hali. iPhone 17 Pro.
 - [x] Counter, Notes, Chat ve Settings fiziksel iPhone smoke. 5 Kasım 2026,
   iPhone 17 Pro. Todo, Calculator, Files ve Dashboard aynı turda açıldı.
-- [ ] En az bir iPad layout/rotation testi.
+- [!] En az bir iPad layout/rotation testi.
 - [~] VoiceOver cihaz testi: Notes'ta kelime dokunuşu, kaydırma, çift dokunuşla
   düzenleme, başlık rotoru, öğe chooser, öneri çubuğu ve klavye Done görüldü.
   Dört örneğin tamamı ve özel rotor eylemi açık.
@@ -601,14 +612,14 @@ M0 kaynak ve ADR
 - [~] Background/resume: iPhone 17 Pro'da Proof ana ekrana atılıp geri açılınca
   çizim ve dokunuş sürüyor. Control Center, bellek uyarısı ve soğuk açılış
   ölçümü yok.
-- [ ] Cold/warm startup ölçümü.
-- [ ] Signed IPA hash ve toolchain metadata kaydı.
+- [!] Cold/warm startup ölçümü.
+- [!] Signed IPA hash ve toolchain metadata kaydı.
 
 ### M5 çıkış kapısı
 
-- [ ] Simulator + fiziksel iPhone yeşil.
-- [ ] Signed IPA TestFlight internal testing'de çalışıyor.
-- [ ] Lifecycle, touch, IME ve VoiceOver cihazda kanıtlı.
+- [!] Simulator + fiziksel iPhone yeşil.
+- [!] Signed IPA TestFlight internal testing'de çalışıyor.
+- [!] Lifecycle, touch, IME ve VoiceOver cihazda kanıtlı.
 
 ---
 
@@ -667,33 +678,33 @@ M0 kaynak ve ADR
 - [ ] ABI split/universal package politikasını tanımla.
 - [ ] Native pluginleri doğru `.so` ve ABI dizinleriyle paketle.
 - [ ] Bütün native bağımlılıkları 16 KiB ELF alignment için denetle.
-- [ ] 16 KiB emulator/device runtime açılışını kanıtla.
+- [!] 16 KiB emulator/device runtime açılışını kanıtla.
 - [ ] `extractNativeLibs` ve zip alignment politikasını doğrula.
 - [ ] Debug keystore ile release signing'i tamamen ayır.
 - [ ] Signing secret'ını repo/log/artifact dışında tut.
 - [ ] R8/ProGuard keep rules ve native sembol ayrımını ekle.
 - [ ] Native debug symbols ve mapping artifact üret.
-- [ ] Signed release APK üret.
-- [ ] Signed release AAB üret.
-- [ ] Play internal testing validation/upload akışını ekle.
+- [!] Signed release APK üret.
+- [!] Signed release AAB üret.
+- [!] Play internal testing validation/upload akışını ekle.
 
 ### M6.5 Android acceptance
 
 - [ ] Counter/Notes/Chat/Settings x86_64 emulator smoke.
-- [ ] Aynı dört uygulama ARM64 fiziksel cihaz smoke.
-- [ ] En az bir tablet ve bir foldable/config-change testi.
-- [ ] TalkBack cihaz testi.
-- [ ] Keyboard/IME cihaz testi.
+- [!] Aynı dört uygulama ARM64 fiziksel cihaz smoke.
+- [!] En az bir tablet ve bir foldable/config-change testi.
+- [!] TalkBack cihaz testi.
+- [!] Keyboard/IME cihaz testi.
 - [ ] Background/resume/process death/memory pressure testi.
-- [ ] Cold/warm startup ölçümü.
-- [ ] Signed APK/AAB hash ve toolchain metadata kaydı.
+- [!] Cold/warm startup ölçümü.
+- [!] Signed APK/AAB hash ve toolchain metadata kaydı.
 
 ### M6 çıkış kapısı
 
-- [ ] x86_64 emulator + ARM64 fiziksel cihaz yeşil.
-- [ ] Signed AAB Play internal testing'de çalışıyor.
+- [!] x86_64 emulator + ARM64 fiziksel cihaz yeşil.
+- [!] Signed AAB Play internal testing'de çalışıyor.
 - [ ] 16 KiB page-size runtime kanıtı var.
-- [ ] Lifecycle, touch, IME ve TalkBack cihazda kanıtlı.
+- [!] Lifecycle, touch, IME ve TalkBack cihazda kanıtlı.
 
 ---
 
@@ -951,20 +962,20 @@ M0 kaynak ve ADR
 
 ### M11.4 Release candidate laboratuvarı
 
-- [ ] Fiziksel iPhone.
-- [ ] Fiziksel iPad.
+- [!] Fiziksel iPhone.
+- [!] Fiziksel iPad.
 - [ ] Android ARM64 telefon.
-- [ ] Android tablet/foldable.
+- [!] Android tablet/foldable.
 - [ ] En düşük desteklenen OS.
 - [ ] Güncel OS.
-- [ ] 60/90/120 Hz cihazlar.
+- [!] 60/90/120 Hz cihazlar.
 - [ ] Low-memory/low-storage.
 - [ ] Offline/online ve ağ geçişi.
 - [ ] Cold/warm start.
 - [ ] App update/migration.
 - [ ] Dark/light, text scale, locale ve RTL.
 - [ ] Screen reader ve switch-control.
-- [ ] Signed IPA/APK/AAB gerçek kurulum/launch.
+- [!] Signed IPA/APK/AAB gerçek kurulum/launch.
 
 ### M11.5 Kanıt formatı
 
@@ -1020,7 +1031,7 @@ M0 kaynak ve ADR
 
 ### M12 çıkış kapısı
 
-- [ ] TestFlight internal ve Play internal yayınları doğrulandı.
+- [!] TestFlight internal ve Play internal yayınları doğrulandı.
 - [ ] Privacy/security/symbol/SBOM/lisans kapıları geçti.
 - [ ] Support matrix kanıtla uyumlu.
 
@@ -1031,8 +1042,8 @@ M0 kaynak ve ADR
 - [ ] Aynı Nox widget kaynakları iOS ve Android'de platform dalı olmadan
   çalışıyor.
 - [ ] Widget/Element/RenderObject ve katman bağımlılık invariant'ları korunuyor.
-- [ ] iOS simulator + fiziksel iPhone/iPad testli.
-- [ ] Android x86_64 emulator + ARM64 telefon/tablet testli.
+- [!] iOS simulator + fiziksel iPhone/iPad testli.
+- [!] Android x86_64 emulator + ARM64 telefon/tablet testli.
 - [ ] Touch, multi-touch, gesture arena ve system back testli.
 - [ ] Tam IME composition/selection/clipboard/keyboard inset testli.
 - [ ] Safe area, cutout, density, orientation ve font scale testli.
@@ -1045,8 +1056,8 @@ M0 kaynak ve ADR
 - [ ] Raster fallback ve seçilen GPU backend kaynak sızdırmıyor.
 - [ ] 60/90/120 Hz performans, bellek ve enerji bütçeleri geçti.
 - [ ] Debug/profile/release APK, AAB ve IPA tekrar üretilebilir.
-- [ ] Signed IPA TestFlight internal testing'de.
-- [ ] Signed AAB Play internal testing'de.
+- [!] Signed IPA TestFlight internal testing'de.
+- [!] Signed AAB Play internal testing'de.
 - [ ] Android 16 KiB page-size çalışma anında kanıtlandı.
 - [ ] Crash symbols, SBOM, lisanslar, provenance ve artifact hash'leri saklandı.
 - [ ] Bilinen unsupported alanlar açıkça belgeli; sessiz no-op yok.

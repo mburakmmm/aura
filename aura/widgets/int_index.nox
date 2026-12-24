@@ -1,0 +1,45 @@
+class IntIndex:
+    entries: dict[int, int]
+    live: int
+    dead: int
+
+    def __init__(self) -> None:
+        self.entries = {}
+        self.live = 0
+        self.dead = 0
+
+    def get(self, key: int) -> int:
+        if key in self.entries:
+            return self.entries[key]
+        return -1
+
+    def put(self, key: int, value: int) -> None:
+        if value < 0:
+            raise Exception("IntIndex value must not be negative")
+        if key in self.entries:
+            if self.entries[key] < 0:
+                self.dead = self.dead - 1
+                self.live = self.live + 1
+        else:
+            self.live = self.live + 1
+        self.entries[key] = value
+
+    def remove(self, key: int) -> None:
+        if key not in self.entries:
+            return
+        if self.entries[key] < 0:
+            return
+        self.entries[key] = -1
+        self.live = self.live - 1
+        self.dead = self.dead + 1
+        if self.dead > 32 and self.dead > self.live:
+            self.compact()
+
+    def compact(self) -> None:
+        fresh: dict[int, int] = {}
+        for key in self.entries:
+            value: int = self.entries[key]
+            if value >= 0:
+                fresh[key] = value
+        self.entries = fresh
+        self.dead = 0

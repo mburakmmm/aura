@@ -17,10 +17,10 @@ REPO="github.com/mburakmmm/aura"
 DESCRIPTION="Nox için deklaratif masaüstü UI framework'ü"
 
 echo "sürüm $VERSION"
-./scripts/test.sh
+./scripts/certify.sh
 
 echo
-echo "Test geçti. Çalışma ağacı temizken, main dalında şu sırayı kullan:"
+echo "Sertifika geçti. Çalışma ağacı temizken, main dalında şu sırayı kullan:"
 echo
 echo "git tag -a $TAG -m \"Aura $VERSION\""
 echo "git push -u origin main"

@@ -187,7 +187,10 @@ def self_check() -> None:
         raise Exception("badge label")
     if contains(dumped, "role=platform-view") != 1:
         raise Exception("platform view")
-    column: Element = child_at(child_at(child_at(root, 0), 0), 0)
+    app_root: Element | None = binding.app_element()
+    if app_root is None:
+        raise Exception("missing proof app")
+    column: Element = child_at(child_at(app_root, 0), 0)
     header: Element = child_at(column, 0)
     reader: Element = child_at(column, 6)
     button: RenderBox = require_box(find_label(root_box, "Debug"), "debug button")

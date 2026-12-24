@@ -20,14 +20,32 @@ case "$OS" in
     clang -fno-objc-arc -c -I "$ROOT/native/skia" -I "$ROOT/native/host" -o "$ROOT/native/macos/aura_macos.o" "$ROOT/native/macos/aura_macos.m"
     clang -c -I "$ROOT/native/host" -o "$ROOT/native/host/plugin.o" "$ROOT/native/host/plugin.c"
     clang -c -I "$ROOT/native/host" -o "$ROOT/native/host/listing.o" "$ROOT/native/host/listing.c"
-    clang++ -std=c++17 -c -I "$SKIA" -I "$ROOT/native/skia" -I "$ROOT/native/mobile" -o "$ROOT/native/skia/paint.o" "$ROOT/native/skia/paint.cc"
+    # ADR-035: Metal'li Skia ağacı varsa (scripts/build_skia_macos_metal.sh) onunla derle ve bağla.
+    # AURA_SKIA=raster eski hazır arşivi zorlar. Çalışma zamanı kipi AURA_RENDERER ile seçilir.
+    GPU_FLAGS=""
+    GPU_OBJ=""
+    SKIA_INC="$SKIA"
+    METAL_SRC="${AURA_SKIA_SRC:-$ROOT/third_party/skia-src-m151}"
+    METAL_OUT="$METAL_SRC/out/macos-arm64-metal"
+    if [ "${AURA_SKIA:-metal}" != "raster" ] && [ -f "$METAL_OUT/libskia.a" ]; then
+      SKIA_INC="$METAL_SRC"
+      LIBDIR="$METAL_OUT"
+      GPU_FLAGS="-DNDEBUG -DAURA_GPU_METAL -DSK_GANESH -DSK_METAL -DSK_CODEC_DECODES_BMP -DSK_CODEC_DECODES_WBMP -DSK_ENABLE_PRECOMPILE -DSK_ASSUME_GL=1 -DSK_DISABLE_TRACING -DSK_USE_PERFETTO -DSK_ENABLE_API_AVAILABLE"
+      # shellcheck disable=SC2086
+      clang++ -std=c++17 -fobjc-arc $GPU_FLAGS -c -I "$SKIA_INC" -I "$ROOT/native/skia" -o "$ROOT/native/skia/paint_metal.o" "$ROOT/native/skia/paint_metal.mm"
+      GPU_OBJ="$ROOT/native/skia/paint_metal.o"
+    fi
+    # shellcheck disable=SC2086
+    clang++ -std=c++17 $GPU_FLAGS -c -I "$SKIA_INC" -I "$ROOT/native/skia" -I "$ROOT/native/mobile" -o "$ROOT/native/skia/paint.o" "$ROOT/native/skia/paint.cc"
     clang -c -I "$ROOT/native/mobile" -o "$ROOT/native/mobile/storage.o" "$ROOT/native/mobile/storage.c"
+    # shellcheck disable=SC2086
     clang++ -fno-objc-arc -dynamiclib \
       -framework Cocoa -framework CoreGraphics -framework CoreVideo -framework CoreText -framework Metal -framework Foundation -framework QuartzCore \
       -install_name "$OUT" \
       -o "$OUT" \
       "$ROOT/native/macos/aura_macos.o" \
       "$ROOT/native/skia/paint.o" \
+      $GPU_OBJ \
       "$ROOT/native/mobile/storage.o" \
       "$ROOT/native/host/plugin.o" \
       "$ROOT/native/host/listing.o" \

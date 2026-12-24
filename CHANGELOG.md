@@ -2,6 +2,25 @@
 
 Bu dosya yayımlanan sürümleri tutar. Sürüm numarası `nox.json` ile, git etiketi `v` önekiyle aynıdır. Sonraki teslimatların sırası [roadmap.md](roadmap.md) dosyasındadır.
 
+## 1.3.2
+
+Profil süreleri gerçek milisaniye olur. Kurulum ve sinyal kaydı ikinci dereceden büyümez. Genel adlar ve imzalar değişmedi.
+
+- `FramePump.build_ms`, `layout_ms`, `paint_ms` ve `composite_ms` saniye döndürüyordu ama `_ms` adını taşıyor ve 16,67 ms bütçesiyle karşılaştırılıyordu. Değerler artık milisaniyedir. `mount` süresi ilk karenin `build_ms` değerine katılır; `FramePump.mount_ms` bu süreyi bir sonraki kareye kadar tutar. Ekrandaki profil şeridi artık gerçek süreyi gösterir.
+- Dashboard self-check’inin 16,67 ms kapısı artık gerçekten sınar. 0.9.0 notundaki sonuç doğru çıktı: dashboard karesi yaklaşık 2,4 ms. Önceki kapı saniyeyi milisaniyeyle karşılaştırdığı için hiçbir zaman düşmezdi.
+- 10.000 widget kurulumu yaklaşık 100 ms’den yaklaşık 11 ms’ye indi. 2000 sinyal okuyucusunun kurulumu 146 ms’den 2,5 ms’ye, hepsinin yeniden kurulumu 175 ms’den 1,2 ms’ye indi. Süreler okuyucu sayısıyla doğrusal büyür. Tek sinyal bildirimi 0,02 ms’nin altında kaldı. Ölçüm düşük yükte, üç koşu. Ayrıntı `adr/009-signal-subscriptions.md` güncellemesindedir.
+- `BuildOwner` ve sinyal kayıtları doğrusal listeler yerine `IntIndex` kullanır. Nox sözlüğünde `del` doğrusal olduğu için silme mezar taşı bırakır ve seyrek sıkıştırılır. Bir element yeniden kurulurken yalnız artık okunmayan sinyalleri bırakır. Boyama kuyruğu kuyruğu taramak yerine kutu bayrağı kullanır.
+- Benchmark `reconcile` güncelleme süresini, `build` kurulum süresini ve `signal_scale` ile 250–2000 okuyucuyu ölçer. Heap ayırma sayacı hâlâ yoktur.
+- `ADR-035` (Skia Ganesh ve Metal) kabul edildi; P1, P2a, P2b ve P3 macOS’ta bitti. `scripts/build_skia_macos_metal.sh` Metal’li Skia’yı kaynaktan derler (yalnız sabitlenmiş sekiz bağımlılığı çeker), `scripts/build_host.sh` varsa onunla bağlar. `AURA_RENDERER=raster|metal|auto` ile seçilir, **varsayılan raster ve davranış değişmedi**. Görünür pencere `CAMetalLayer` taşır ve doğrudan GPU yüzeyine çizer (CPU kopyası yok); gizli self-check pencereleri offscreen yüzey ve geri okumada kalır. Bu Mac’te GPU’nun kareyi bitirmesi çözünürlükten bağımsız 0,6–0,9 ms (raster 1,0 / 4,6 / 12,8 ms), görünür pencerede CPU yükü %37 → %10–12. On self-check iki kipte geçer, piksel farkı en çok 2/255. Telefon cihazında ve ekrandaki renkte ölçüm yok. Yeni test: `scripts/test_gpu_native.sh`.
+- Sayaç, kanıt ve notlar self-check’leri `821fb09` (mobil kabuğun ana dala alındığı commit) ile kırılmıştı ve 1.1.0’dan 1.3.1’e kadar öyle yayınlandı; `release.sh` yalnız `test.sh` çalıştırdığı için fark edilmedi. Üçü de ürün hatası değil test sapmasıydı: `Binding.mount` uygulamayı `WindowMetricsScope` ve `SystemTheme` ile sarıyor, yeni IME modelinde imleç işlenen metnin sonuna gidiyor. `Binding.app_element()` eklendi, testler ona ve `composing_start`’a bağlandı. `certify.sh` yeniden yeşil.
+- Dosya gezgini self-check’i “ok” yazdıktan sonra çıkışta çöküyordu (`nox_rc_pool_drain`, `rc=139`) ve `certify.sh` bu yüzden son adımlara varamıyordu. Tetikleyici `aura/files/listing.nox` içindeki modül düzeyi `_root: str` atamasıydı; kök neden Nox’un modül globalini `return` ile döndürürken sahiplenmemesiydi, Nox 2.1.30’da kapandı (`docs/nox-limitasyonlari.md` L7). `_root` artık bir liste hücresinde durur; çökme kalktı. Genel API değişmedi.
+- `scripts/release.sh` artık `test.sh` yerine `certify.sh` çalıştırır; self-check’leri atlayan kapı kırık sürümlerin çıkmasına izin vermişti.
+- Nox sabiti `2.0.0`’dan `2.0.188`–`2.9.23` aralığına çıktı, CI `v2.9.23` kurar. Nox 2.2.45’ten beri `from M import VAR` anlık kopya olduğu için dosya gezgini self-check’i değişen değerleri fonksiyonla okur. `mobile_package.py` denetimi aralığı ve CI’nın en üst sürümü kurduğunu doğrular. Kaynak tarayıcısı çalışma ağacında olmayan izlenen dosyayı atlar.
+- `ADR-034` kabul edildi ve gezgin, rota ve overlay aşamaları uygulandı: gezgine özel on metot, ağaç gezen yedi metot ve overlay’e özel altı metot ile `Widget.seed_navigator` taban sınıflardan çıktı. `Element` tabanı 73 metottan 52’ye indi. Yetenek `Element.routes` protokol alanıdır; dağıtım `route_back` gibi serbest fonksiyonlardır ve pencere başınadır. Genel API aynı. Yeni test: `tests/route_ops_test.nox`.
+- `docs/nox-limitasyonlari.md` ve `docs/nox-repro/` Nox’un kanıtlı limitasyonlarını ve yeniden üretme betiğini tutar.
+- Yeni testler: `tests/registry_test.nox` (kayıt, unmount, bağımlılık farkı) ve `tests/devtools_test.nox` içinde birim denetimi.
+- `AGENTS.md` bölüm 112 sözleşme ile uygulama arasındaki farkları yazar. `docs/nox-uyumu.md` Nox 2.0.x’te sınanmış dil gerçeklerini tutar. `MOBILE_TODO.md` dış bekleyen maddeleri `[!]` ile ayırır.
+
 ## 1.3.1
 
 Windows’ta `aura run` ev dizini yokken düşmez. `PATH` sürücü harfindeki iki noktadan bölünmez.

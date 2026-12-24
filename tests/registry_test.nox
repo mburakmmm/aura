@@ -1,0 +1,168 @@
+import nox.test
+from aura.layout import Column
+from aura.testing.tester import WidgetTester
+from aura.text import Text
+from aura.widgets import BuildContext, Element, Signal, StatelessWidget, Widget
+from aura.widgets.framework import BuildOwner, signal_watcher_total
+from aura.widgets.int_index import IntIndex
+from aura.widgets.type_ids import alloc_type_id
+
+TYPE_PLAIN: int = alloc_type_id()
+TYPE_GATED: int = alloc_type_id()
+
+
+class Plain(StatelessWidget):
+    source: Signal
+
+    def __init__(self, source: Signal) -> None:
+        super().__init__(TYPE_PLAIN, None)
+        self.source = source
+
+    def build(self, context: BuildContext) -> Widget:
+        return Text(str(self.source.get()))
+
+
+class Gated(StatelessWidget):
+    gate: Signal
+    value: Signal
+
+    def __init__(self, gate: Signal, value: Signal) -> None:
+        super().__init__(TYPE_GATED, None)
+        self.gate = gate
+        self.value = value
+
+    def build(self, context: BuildContext) -> Widget:
+        if self.gate.get() == 1:
+            return Text(str(self.value.get()))
+        return Text("closed")
+
+
+def require_root(tester: WidgetTester) -> Element:
+    root: Element | None = tester.pump.root
+    if root is None:
+        raise Exception("missing root")
+    return root
+
+
+def check_int_index() -> None:
+    index: IntIndex = IntIndex()
+    index.put(7, 3)
+    index.put(9, 4)
+    nox.test.assert_eq_int(index.get(7), 3, "get")
+    nox.test.assert_eq_int(index.get(8), -1, "absent")
+    index.remove(7)
+    nox.test.assert_eq_int(index.get(7), -1, "removed")
+    nox.test.assert_eq_int(index.live, 1, "live after remove")
+    index.remove(7)
+    nox.test.assert_eq_int(index.dead, 1, "double remove counts once")
+    index.put(7, 5)
+    nox.test.assert_eq_int(index.get(7), 5, "re-add after remove")
+    nox.test.assert_eq_int(index.live, 2, "live after re-add")
+    nox.test.assert_eq_int(index.dead, 0, "dead after re-add")
+    i: int = 100
+    while i < 400:
+        index.put(i, i)
+        i = i + 1
+    i = 100
+    while i < 400:
+        index.remove(i)
+        i = i + 1
+    nox.test.assert_eq_int(index.live, 2, "live after bulk remove")
+    nox.test.assert_true(len(index.entries) < 100, "tombstones are compacted")
+    nox.test.assert_eq_int(index.get(9), 4, "survivor intact after compaction")
+    nox.test.assert_eq_int(index.get(7), 5, "survivor intact after compaction 2")
+
+
+def check_owner_registry() -> None:
+    tester: WidgetTester = WidgetTester()
+    items: list[Widget] = []
+    i: int = 0
+    while i < 60:
+        items.append(Text("row " + str(i)))
+        i = i + 1
+    tester.pump_widget(Column(items), 200.0, 2000.0)
+    owner: BuildOwner = tester.pump.owner
+    mounted: int = len(owner.mounted_ids)
+    nox.test.assert_true(mounted > 60, "elements registered")
+    nox.test.assert_eq_int(owner.mounted_index.live, mounted, "index matches registry")
+    shorter: list[Widget] = []
+    i = 0
+    while i < 20:
+        shorter.append(Text("row " + str(i)))
+        i = i + 1
+    require_root(tester).update(Column(shorter))
+    tester.pump_frame()
+    nox.test.assert_eq_int(len(owner.mounted_ids), mounted - 40, "unmounted children leave the registry")
+    nox.test.assert_eq_int(owner.mounted_index.live, len(owner.mounted_ids), "index follows registry")
+    j: int = 0
+    while j < len(owner.mounted_ids):
+        found: Element | None = owner.element_by_id(owner.mounted_ids[j])
+        if found is None:
+            raise Exception("registered id does not resolve")
+        nox.test.assert_eq_int(found.element_id, owner.mounted_ids[j], "id resolves to its own element")
+        j = j + 1
+    nox.test.assert_true(owner.element_by_id(999999999) is None, "unknown id")
+    tester.pump.mount(Text("replacement"), 200.0, 200.0)
+    nox.test.assert_true(len(owner.mounted_ids) <= 3, "remount releases the old tree")
+
+
+def check_signal_unmount() -> None:
+    before: int = signal_watcher_total()
+    tester: WidgetTester = WidgetTester()
+    sources: list[Signal] = []
+    items: list[Widget] = []
+    i: int = 0
+    while i < 300:
+        sources.append(Signal(0))
+        items.append(Plain(sources[i]))
+        i = i + 1
+    tester.pump_widget(Column(items), 200.0, 4000.0)
+    nox.test.assert_eq_int(signal_watcher_total(), before + 300, "one watcher per reader")
+    sources[10].set(5)
+    tester.pump_frame()
+    nox.test.assert_eq_int(tester.pump.widgets_built, 1, "only the changed reader rebuilds")
+    tester.pump.mount(Text("gone"), 200.0, 200.0)
+    nox.test.assert_eq_int(signal_watcher_total(), before, "unmount removes every watcher")
+    sources[11].set(9)
+    tester.pump_frame()
+    nox.test.assert_eq_int(tester.pump.widgets_built, 0, "dead readers are not rebuilt")
+
+
+def check_dependency_diff() -> None:
+    gate: Signal = Signal(1)
+    value: Signal = Signal(0)
+    tester: WidgetTester = WidgetTester()
+    tester.pump_widget(Gated(gate, value), 100.0, 40.0)
+    before: int = signal_watcher_total()
+    value.set(1)
+    tester.pump_frame()
+    nox.test.assert_eq_int(tester.pump.widgets_built, 1, "reader follows the value")
+    gate.set(0)
+    tester.pump_frame()
+    nox.test.assert_eq_int(signal_watcher_total(), before - 1, "dropped dependency is released")
+    value.set(2)
+    tester.pump_frame()
+    nox.test.assert_eq_int(tester.pump.widgets_built, 0, "released dependency no longer rebuilds")
+    gate.set(1)
+    tester.pump_frame()
+    value.set(3)
+    tester.pump_frame()
+    nox.test.assert_eq_int(tester.pump.widgets_built, 1, "dependency returns when read again")
+
+
+def check_unmount_before_flush() -> None:
+    source: Signal = Signal(0)
+    tester: WidgetTester = WidgetTester()
+    tester.pump_widget(Plain(source), 100.0, 40.0)
+    source.set(1)
+    tester.pump.mount(Text("other"), 100.0, 40.0)
+    tester.pump_frame()
+    nox.test.assert_eq_int(len(tester.pump.owner.dirty), 0, "dirty queue is empty after unmount")
+
+
+check_int_index()
+check_owner_registry()
+check_signal_unmount()
+check_dependency_diff()
+check_unmount_before_flush()
+print("registry ok")

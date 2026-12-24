@@ -3,6 +3,8 @@
 #include <mach/mach_time.h>
 #include <Cocoa/Cocoa.h>
 #include <CoreVideo/CoreVideo.h>
+#import <Metal/Metal.h>
+#import <QuartzCore/CAMetalLayer.h>
 #include "paint.h"
 #include "plugin.h"
 
@@ -64,6 +66,8 @@ struct AuraWindow {
     int event_count;
     int event_cap;
     uint8_t *pixels;
+    int direct;
+    CAMetalLayer *metal_layer;
     int pixel_w;
     int pixel_h;
     int pixel_stride;
@@ -713,6 +717,41 @@ int64_t aura_window_create(int64_t width, int64_t height, const char *title, int
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
         [window->view registerForDraggedTypes:@[NSPasteboardTypeFileURL, NSPasteboardTypeURL, NSFilenamesPboardType]];
 #pragma clang diagnostic pop
+        // ADR-035 P2b: Metal istenmişse ve pencere görünürse (ya da AURA_PRESENT=layer ile zorlanırsa)
+        // görünüm CAMetalLayer taşır ve doğrudan o yüzeye çizilir. Gizli pencereler offscreen
+        // yüzey ve geri okuma yolunda kalır (self-check pikselleri okur).
+        {
+            const char *present = getenv("AURA_PRESENT");
+            int force = present != NULL && strcmp(present, "layer") == 0;
+            if ((visible != 0 || force) && aura_paint_gpu_available() != 0) {
+                id<MTLDevice> device = MTLCreateSystemDefaultDevice();
+                if (device != nil) {
+                    CAMetalLayer *layer = [CAMetalLayer layer];
+                    CGColorSpaceRef srgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+                    layer.device = device;
+                    layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
+                    layer.framebufferOnly = YES;
+                    layer.opaque = YES;
+                    layer.colorspace = srgb;
+                    layer.contentsScale = window->window.backingScaleFactor;
+                    // Ölçüm anahtarı: AURA_VSYNC=0 veya AURA_GPU_SYNC=1 ekran eşlemesini kapatır; yoksa
+                    // nextDrawable yenileme hızında bloke olur ve GPU maliyeti görünmez.
+                    {
+                        const char *vsync = getenv("AURA_VSYNC");
+                        const char *sync = getenv("AURA_GPU_SYNC");
+                        if ((vsync != NULL && strcmp(vsync, "0") == 0) || (sync != NULL && strcmp(sync, "1") == 0)) {
+                            layer.displaySyncEnabled = NO;
+                        }
+                    }
+                    CGColorSpaceRelease(srgb);
+                    [window->view setLayer:layer];
+                    [window->view setWantsLayer:YES];
+                    window->metal_layer = [layer retain];
+                    window->direct = 1;
+                }
+                [device release];
+            }
+        }
         [window->window setContentView:window->view];
         window->delegate = [AuraDelegate new];
         window->delegate.owner = window;
@@ -779,6 +818,9 @@ int64_t aura_window_destroy(int64_t handle) {
         [window->view release];
         [window->delegate release];
         [window->window release];
+        [window->metal_layer release];
+        window->metal_layer = nil;
+        window->direct = 0;
         window->window = nil;
         window->view = nil;
         window->delegate = nil;
@@ -1186,6 +1228,16 @@ int64_t aura_frame_begin(int64_t handle) {
     if (height < 1) {
         height = 1;
     }
+    if (window->direct != 0 && window->metal_layer != nil) {
+        int begun = 0;
+        window->metal_layer.contentsScale = scale;
+        window->metal_layer.drawableSize = CGSizeMake((CGFloat)width, (CGFloat)height);
+        begun = aura_paint_begin_layer(width, height, scale, (void *)window->metal_layer);
+        if (begun < 0) {
+            return -1;
+        }
+        return 0;
+    }
     if (aura_paint_begin(width, height, scale) < 0) {
         return -1;
     }
@@ -1199,6 +1251,10 @@ int64_t aura_frame_end(int64_t handle) {
     }
     if (aura_paint_end() < 0) {
         return -1;
+    }
+    if (window->direct != 0) {
+        aura_paint_present();
+        return 0;
     }
     copy_frame_pixels(window);
     [window->view setNeedsDisplay:YES];

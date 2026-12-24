@@ -23,3 +23,22 @@ Tek UI iş parçacığı varsayımı sürer. Sinyal kaydı framework build kapsa
 ## Migration
 
 Abonelik kimliği değişirse `BuildOwner` araması ve unmount temizliği birlikte güncellenir. `State.invalidate` durur.
+
+## Güncelleme: kayıt yapıları (6 Kasım 2026)
+
+Karar değişmedi: sinyal element nesnesi tutmaz, abonelik kimlikle kurulur, unmount aboneliği siler. Değişen, kayıt yapılarının maliyetidir.
+
+Context: Paralel listelerin doğrusal taranması kurulumu ikinci dereceden yapıyordu. Ölçüm (`benchmarks/suite.nox`, `bench_signal_scale`): 2000 okuyucunun kurulumu 146 ms, hepsinin yeniden kurulumu 175 ms sürüyordu. 10.000 widget'ın kurulumu 93–120 ms'ydi. Nox sözlüğünde `del` doğrusaldır (40.000 silme 12,7 sn), bu yüzden sözlüğe geçiş tek başına yetmez.
+
+Decision:
+
+- `BuildOwner` kimlikten indekse `IntIndex` tutar. Silme mezar taşı bırakır; ölü kayıt canlıdan çok olunca sıkıştırılır. Element listesinden çıkarma son elemanı boşluğa taşır.
+- Sinyal başına izleyici kümesi `IntIndex`tir. Element yeniden kurulurken önce hepsini bırakıp sonra yeniden abone olmaz: `begin_signals` eski listeyi saklar, `end_scope` içinde `commit_signals` yalnız artık okunmayan sinyalleri bırakır. Unmount hepsini bırakır.
+- `Computed` kenarları ve durumu sözlüktür. Kenar yalnız bir basamak yayılır; bu davranış korunmuştur.
+- Kirli kuyruğa boyama bayrağı (`in_paint_queue`) eklendi; `schedule_paint` artık kuyruğu taramaz.
+
+Sonuç (düşük yükte üç koşu, `noxc 2.0.188`): 2000 okuyucu kurulumu 146 → 2,5 ms, hepsinin yeniden kurulumu 175 → 1,2 ms, 10.000 widget kurulumu 93–120 → yaklaşık 11 ms. Süreler okuyucu sayısıyla doğrusal büyür. Tek sinyal bildirimi 0,02 ms’nin altında kaldı. Testler: `tests/registry_test.nox`.
+
+Alternatives: Her silmede sözlük kullanmak (Nox'ta doğrusal). Zayıf referans (Nox'ta yok). Sinyalde element nesnesi tutmak (sarkan referans).
+
+Migration: Kayıt alanları dahilidir; genel API değişmedi. Nox `del` maliyeti düzelirse `IntIndex` düz sözlüğe indirilebilir.

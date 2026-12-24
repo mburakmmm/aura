@@ -1,0 +1,16 @@
+# Beklenen: derlenir ve 3 yazar.
+# Gerçek: syntax error: unexpected '[' (expected ')')
+class Base[T]:
+    value: T
+
+    def __init__(self, v: T) -> None:
+        self.value = v
+
+
+class Sub(Base[int]):
+    def __init__(self) -> None:
+        super().__init__(3)
+
+
+s: Sub = Sub()
+print(s.value)

@@ -44,6 +44,7 @@ def contains(text: str, needle: str) -> int:
 def stop(binding: Binding, kept: str, message: str) -> None:
     clipboard_set(kept)
     binding.close()
+    print(message)
     raise Exception(message)
 
 
@@ -101,7 +102,7 @@ def self_check() -> None:
     if contains(document.text, "Q") == 1:
         stop(binding, kept, "composition was written into the document")
         return
-    shown: str = document.text[0:document.cursor] + "Q" + document.text[document.cursor:len(document.text)]
+    shown: str = document.text[0:document.composing_start] + "Q" + document.text[document.composing_start:len(document.text)]
     if painted_text(document.target_id) != _join(wrap_text(shown, content, 16.0, 400, "")):
         stop(binding, kept, "composition is not at the caret")
         return

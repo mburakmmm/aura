@@ -39,7 +39,7 @@ def self_check() -> None:
         raise Exception("static header was repainted")
     if header.semantics_label != "Aura":
         raise Exception("header text changed")
-    root: Element | None = binding.pump.root
+    root: Element | None = binding.app_element()
     if root is None:
         raise Exception("missing counter root")
     column_element: Element = child_at(child_at(root, 0), 0)

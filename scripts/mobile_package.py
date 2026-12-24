@@ -118,6 +118,8 @@ def scan_sources(root: Path) -> list[str]:
             continue
         if path.is_symlink():
             continue
+        if not path.exists():
+            continue
         data = path.read_bytes()
         if b"\0" in data[:8192] and suffix not in BINARY_OK:
             errors.append(f"{relative}: binary content is not a listed asset")
@@ -233,8 +235,9 @@ def toolchain_errors(root: Path) -> list[str]:
     if not (root / "bin" / "aura.nox").is_file():
         errors.append("aura command entry is missing")
     nox = toolchain.get("nox", {})
-    if nox.get("minimum") != "2.0.0" or nox.get("maximum") != "2.0.0" or nox.get("ci") != "v2.0.0":
-        errors.append("Nox pin must stay on the tested 2.0.0 range")
+    nox_max = str(nox.get("maximum"))
+    if nox.get("minimum") != "2.0.188" or not re.fullmatch(r"2\.[0-9]+\.[0-9]+", nox_max) or nox.get("ci") != f"v{nox_max}":
+        errors.append("Nox pin must stay on the tested 2.x range and CI must install the maximum")
     if nox.get("embed_abi") != 1:
         errors.append("Nox embed ABI pin must be 1")
     identity = (root / "native" / "mobile" / "build_identity.h").read_text(encoding="utf-8")
@@ -605,10 +608,10 @@ def run_self_test() -> int:
     if not validate_app(broken, aura, toolchain):
         print("package self-test: unsorted assets were accepted", file=sys.stderr)
         return 1
-    sample_toolchain = {"aura": "1.3.1", "nox": {"minimum": "2.0.0", "maximum": "2.0.0", "ci": "v2.0.0", "embed_abi": 1}, "skia": "m151", "android": {"ndk": "28", "jdk_minimum": 17}, "ios": {"minimum": "17.0"}, "targets": ["android-arm64"], "unpinned": []}
+    sample_toolchain = {"aura": "1.3.2", "nox": {"minimum": "2.0.188", "maximum": "2.9.23", "ci": "v2.9.23", "embed_abi": 1}, "skia": "m151", "android": {"ndk": "28", "jdk_minimum": 17}, "ios": {"minimum": "17.0"}, "targets": ["android-arm64"], "unpinned": []}
     sample_facts = {
         "host": "Darwin arm64",
-        "noxc": "noxc 2.0.0",
+        "noxc": "noxc 2.9.23",
         "clang": "clang",
         "nox_source": "present",
         "skia": "present",

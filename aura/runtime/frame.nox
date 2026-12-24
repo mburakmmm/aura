@@ -13,7 +13,7 @@ from aura.input.gesture import GestureArena
 from aura.rendering.render_object import PHASE_BUILD, PHASE_IDLE, HitTestResult, PipelineOwner, RenderBox, RenderView, dispatch_semantics_action, invoke_press
 from aura.semantics.semantics_node import ACTION_DECREMENT, ACTION_INCREMENT
 from aura.files.listing import apply_listing
-from aura.widgets.framework import BuildOwner, Element, Widget, mount_tree
+from aura.widgets.framework import BuildOwner, Element, Widget, mount_tree, route_begin_interactive, route_can_begin_interactive, route_finish_interactive, route_platform, route_update_interactive
 from aura.widgets.scheduler import Scheduler
 from aura.widgets.navigator import pop_system_route
 from aura.widgets.overlay import dismiss_system_overlay
@@ -40,6 +40,7 @@ class FramePump:
     layout_ms: float
     paint_ms: float
     composite_ms: float
+    mount_ms: float
     widgets_built: int
     elements_updated: int
     laid_out: int
@@ -84,6 +85,7 @@ class FramePump:
         self.layout_ms = 0.0
         self.paint_ms = 0.0
         self.composite_ms = 0.0
+        self.mount_ms = 0.0
         self.widgets_built = 0
         self.elements_updated = 0
         self.laid_out = 0
@@ -113,6 +115,9 @@ class FramePump:
 
     def mount(self, widget: Widget, width: float, height: float) -> None:
         self._cancel_interactive_back()
+        mount_started: float = 0.0
+        if current_mode() == MODE_PROFILE:
+            mount_started = mono_time()
         previous: Element | None = self.root
         if previous is not None:
             previous.unmount()
@@ -124,6 +129,8 @@ class FramePump:
         child: RenderBox | None = root.outermost_render()
         self.view.set_only_child(child)
         self.resize(width, height)
+        if current_mode() == MODE_PROFILE:
+            self.mount_ms = (mono_time() - mount_started) * 1000.0
 
     def set_keyboard_inset(self, bottom: float) -> None:
         inset: float = bottom
@@ -155,7 +162,8 @@ class FramePump:
         if len(self.owner.dirty) > 0:
             self.owner.flush()
         if profile == 1:
-            self.build_ms = mono_time() - started
+            self.build_ms = (mono_time() - started) * 1000.0 + self.mount_ms
+            self.mount_ms = 0.0
             started = mono_time()
         self.pipeline.objects_laid_out = 0
         self.pipeline.flush_layout()
@@ -164,7 +172,7 @@ class FramePump:
             self.owner.flush()
             self.pipeline.flush_layout()
         if profile == 1:
-            self.layout_ms = mono_time() - started
+            self.layout_ms = (mono_time() - started) * 1000.0
             started = mono_time()
         root: Element | None = self.root
         if root is not None:
@@ -174,12 +182,12 @@ class FramePump:
         canvas.clear(self.background)
         self.pipeline.flush_scene(canvas)
         if profile == 1:
-            self.paint_ms = mono_time() - started
+            self.paint_ms = (mono_time() - started) * 1000.0
             started = mono_time()
             _paint_profile(canvas, self)
         canvas.present()
         if profile == 1:
-            self.composite_ms = mono_time() - started
+            self.composite_ms = (mono_time() - started) * 1000.0
         self.pipeline.phase = PHASE_IDLE
         self.widgets_built = self.owner.widgets_built
         self.elements_updated = self.owner.elements_updated
@@ -207,7 +215,7 @@ class FramePump:
                 return
         elif self._edge_back_candidate(x, button, pointer_kind):
             root: Element | None = self.root
-            if root is not None and root.can_begin_interactive_route() == 1:
+            if root is not None and route_can_begin_interactive(root) == 1:
                 self.interactive_back_candidate = True
                 self.interactive_back_pointer = pointer_id
                 self.interactive_back_down_x = x
@@ -244,7 +252,7 @@ class FramePump:
                     commit = 1
                 root: Element | None = self.root
                 if root is not None:
-                    root.finish_interactive_route(commit)
+                    route_finish_interactive(root, commit)
                 self._reset_interactive_back()
                 return
             self._reset_interactive_back()
@@ -303,7 +311,7 @@ class FramePump:
         if root is None or location == "":
             self.last_platform_route_handled = False
             return False
-        self.last_platform_route_handled = root.handle_platform_route(PlatformRouteRequest(location, source)) == 1
+        self.last_platform_route_handled = route_platform(root, PlatformRouteRequest(location, source)) == 1
         return self.last_platform_route_handled
 
     def apply_reduce_motion(self, enabled: int) -> None:
@@ -436,7 +444,7 @@ class FramePump:
         if self.interactive_back_won:
             root: Element | None = self.root
             if root is not None:
-                root.update_interactive_route(self._interactive_progress(x))
+                route_update_interactive(root, self._interactive_progress(x))
             return True
         dx: float = x - self.interactive_back_down_x
         if self.interactive_back_rtl:
@@ -456,12 +464,12 @@ class FramePump:
             return False
         if dx > TOUCH_SLOP_LOGICAL and dx > abs_y:
             root = self.root
-            if root is None or root.begin_interactive_route() == 0:
+            if root is None or route_begin_interactive(root) == 0:
                 self._reset_interactive_back()
                 return False
             self.interactive_back_won = True
             self.arena.pointer_cancel()
-            root.update_interactive_route(self._interactive_progress(x))
+            route_update_interactive(root, self._interactive_progress(x))
             return True
         return False
 
@@ -469,7 +477,7 @@ class FramePump:
         if self.interactive_back_won:
             root: Element | None = self.root
             if root is not None:
-                root.finish_interactive_route(0)
+                route_finish_interactive(root, 0)
         self._reset_interactive_back()
 
     def _reset_interactive_back(self) -> None:

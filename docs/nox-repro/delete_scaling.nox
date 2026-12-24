@@ -1,0 +1,37 @@
+# Kullanım: delete_scaling.bin <işlem> <n>
+# işlem: none | del | pop | discard | ordered
+# Beklenen: n iki katına çıkınca süre yaklaşık iki katına çıkar.
+# Gerçek: yaklaşık dört buçuk katına çıkar (silme doğrusal).
+from nox.collections import OrderedDict
+from nox.os import arg
+
+op: str = arg(1)
+n: int = int(arg(2))
+d: dict[int, int] = {}
+s: set[int] = set()
+o: OrderedDict[int, int] = OrderedDict[int, int]()
+i: int = 0
+while i < n:
+    d[i] = i
+    s.add(i)
+    if op == "ordered":
+        o.set(i, i)
+    i = i + 1
+i = 0
+if op == "del":
+    while i < n:
+        del d[i]
+        i = i + 1
+if op == "pop":
+    while i < n:
+        d.pop(i)
+        i = i + 1
+if op == "discard":
+    while i < n:
+        s.discard(i)
+        i = i + 1
+if op == "ordered":
+    while i < n:
+        o.remove(i)
+        i = i + 1
+print(op, n, "done")
