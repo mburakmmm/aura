@@ -22,7 +22,7 @@ surface_binary="${TMPDIR:-/tmp}/aura-android-surface-asan-$$"
 storage_binary="${TMPDIR:-/tmp}/aura-mobile-storage-asan-$$"
 text_binary="${TMPDIR:-/tmp}/aura-mobile-text-units-asan-$$"
 trap 'rm -f "$queue_binary" "$shell_binary" "$runtime_binary" "$surface_binary" "$storage_binary" "$text_binary"' EXIT HUP INT TERM
-flags="-std=c11 -Wall -Wextra -Werror -pthread -fsanitize=address,undefined -fno-omit-frame-pointer"
+flags="-std=c11 -D_DEFAULT_SOURCE -Wall -Wextra -Werror -pthread -fsanitize=address,undefined -fno-omit-frame-pointer"
 # shellcheck disable=SC2086
 "$compiler" $flags \
   "$root/native/mobile/events.c" \
@@ -41,7 +41,7 @@ flags="-std=c11 -Wall -Wextra -Werror -pthread -fsanitize=address,undefined -fno
   "$root/native/mobile/shell_queue_test.c" \
   -o "$shell_binary"
 # shellcheck disable=SC2086
-"$compiler" $flags -D_DEFAULT_SOURCE \
+"$compiler" $flags \
   -I "$root/native/mobile" \
   -I "$nox_include" \
   "$root/native/mobile/app_runtime.c" \

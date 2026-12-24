@@ -33,7 +33,7 @@ int main(void) {
     char resolved[512];
     char snapshot_in[64];
     char snapshot_out[64];
-    char stamp[256];
+    char stamp[300];
     char cache_file[300];
     char kept[300];
     size_t snapshot_len = 0;
