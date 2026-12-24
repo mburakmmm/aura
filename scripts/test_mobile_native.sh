@@ -3,7 +3,7 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 # shellcheck source=scripts/nox_root.sh
 . "$root/scripts/nox_root.sh"
-nox_include="$(nox_root "$root")/include"
+nox_include="$(nox_include_dir "$root")"
 compiler=${CC:-cc}
 suffix=
 case "$(uname -s)" in

@@ -25,3 +25,27 @@ nox_root() {
   echo "NOX_ROOT is unset. Set it to the Nox source tree that contains include/nox_embed.h." >&2
   return 1
 }
+
+# Resolves only the directory that contains nox_embed.h. Header-only checks do
+# not need the Nox source tree: the installed noxc ships the same header.
+nox_include_dir() {
+  repo=$1
+  if [ -n "${NOX_ROOT:-}" ]; then
+    source_root=$(nox_root "$repo") || return 1
+    printf '%s\n' "$source_root/include"
+    return 0
+  fi
+  if source_root=$(nox_root "$repo" 2>/dev/null); then
+    printf '%s\n' "$source_root/include"
+    return 0
+  fi
+  if installed=$(command -v noxc 2>/dev/null); then
+    installed="$(dirname "$(dirname "$installed")")/include"
+    if [ -f "$installed/nox_embed.h" ]; then
+      printf '%s\n' "$installed"
+      return 0
+    fi
+  fi
+  echo "nox_embed.h was not found. Install noxc or set NOX_ROOT to the Nox source tree." >&2
+  return 1
+}
