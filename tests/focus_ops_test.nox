@@ -1,0 +1,156 @@
+import nox.test
+from aura.controls import Button, Toggle
+from aura.input.focus import FocusBinding, FocusManager, FocusNode
+from aura.input.keyboard import KEY_TAB
+from aura.layout import Column
+from aura.rendering.render_object import RenderBox
+from aura.testing.tester import WidgetTester
+from aura.text import Text
+from aura.widgets import BuildContext, Element, Navigator, Overlay, Route, State, StatefulWidget, Widget, navigator_handle
+from aura.widgets.framework import route_back
+from aura.widgets.type_ids import alloc_type_id
+
+TYPE_HOME: int = alloc_type_id()
+homes: list[HomeState] = []
+presses: list[int] = []
+
+
+def _press_home() -> None:
+    presses.append(1)
+
+
+def _press_detail() -> None:
+    presses.append(2)
+
+
+class HomeState(State):
+    def __init__(self) -> None:
+        super().__init__()
+        homes.append(self)
+
+    def push(self) -> None:
+        current: Element | None = self.element
+        if current is None:
+            raise Exception("missing home element")
+        page: Widget = Column([Button("Detail", _press_detail), Toggle(False, "Wifi", _press_detail)])
+        navigator_handle(BuildContext(current)).push(Route("detail", page))
+
+    def build(self, context: BuildContext) -> Widget:
+        return Column([Button("One", _press_home), Button("Two", _press_home), Button("Three", _press_home)])
+
+
+class Home(StatefulWidget):
+    def __init__(self) -> None:
+        super().__init__(TYPE_HOME, None)
+
+    def create_state(self) -> State:
+        return HomeState()
+
+
+def focused_id(manager: FocusManager) -> int:
+    node: FocusNode | None = manager.focused
+    if node is None:
+        return 0
+    return node.node_id
+
+
+# Tab ile kaç farklı hedefe ulaşıldığını sayar.
+def reachable(manager: FocusManager) -> int:
+    seen: dict[int, int] = {}
+    i: int = 0
+    while i < 12:
+        manager.handle_traversal(KEY_TAB, 0)
+        if focused_id(manager) != 0:
+            seen[focused_id(manager)] = 1
+        i = i + 1
+    return len(seen)
+
+
+def require_root(tester: WidgetTester) -> Element:
+    root: Element | None = tester.pump.root
+    if root is None:
+        raise Exception("missing root")
+    return root
+
+
+def find_role(box: RenderBox, role: str) -> RenderBox | None:
+    if box.semantics_role == role:
+        return box
+    i: int = 0
+    while i < len(box.children):
+        found: RenderBox | None = find_role(box.children[i], role)
+        if found is not None:
+            return found
+        i = i + 1
+    child: RenderBox | None = box.only_child
+    if child is not None:
+        return find_role(child, role)
+    return None
+
+
+def check_only_top_page_takes_focus() -> None:
+    tester: WidgetTester = WidgetTester()
+    tester.pump_widget(Overlay(Navigator(Home())), 300.0, 300.0)
+    manager: FocusManager = tester.pump.focus
+    nox.test.assert_eq_int(reachable(manager), 3, "home exposes three buttons")
+    homes[len(homes) - 1].push()
+    tester.pump_frame()
+    nox.test.assert_eq_int(focused_id(manager), 0, "covered page loses focus")
+    nox.test.assert_eq_int(reachable(manager), 2, "Tab stays on the top page")
+    nox.test.assert_eq_int(route_back(require_root(tester)), 1, "back pops the detail page")
+    tester.pump_frame()
+    nox.test.assert_eq_int(reachable(manager), 3, "home is reachable again")
+    nox.test.assert_eq_int(len(manager.root.children), 3, "popped page leaves no focus node")
+
+
+def check_press_and_unmount() -> None:
+    tester: WidgetTester = WidgetTester()
+    tester.pump_widget(Button("Only", _press_home), 200.0, 100.0)
+    manager: FocusManager = tester.pump.focus
+    before: int = len(presses)
+    tester.tap(20.0, 20.0)
+    nox.test.assert_eq_int(len(presses), before + 1, "tap presses once")
+    nox.test.assert_true(focused_id(manager) != 0, "tap focuses the button")
+    node: FocusNode | None = manager.focused
+    if node is None:
+        raise Exception("missing focus")
+    nox.test.assert_true(manager.dispatch_key(65, 1), "button consumes keys")
+    nox.test.assert_eq_int(node.last_key, 65, "key reaches the node")
+    manager.dispatch_text(66)
+    nox.test.assert_eq_int(node.last_text, 66, "text reaches the node")
+    require_root(tester).update(Button("Renamed", _press_detail))
+    tester.pump_frame()
+    nox.test.assert_eq_int(focused_id(manager), node.node_id, "update keeps focus identity")
+    tester.tap(20.0, 20.0)
+    nox.test.assert_eq_int(presses[len(presses) - 1], 2, "update swaps the handler")
+    box: RenderBox | None = find_role(tester.view(), "button")
+    if box is None:
+        raise Exception("missing button box")
+    late: () -> None = box.on_tap
+    tester.pump.mount(Text("empty"), 200.0, 100.0)
+    nox.test.assert_eq_int(focused_id(manager), 0, "unmount clears focus")
+    nox.test.assert_eq_int(len(manager.root.children), 0, "unmount detaches the node")
+    count: int = len(presses)
+    late()
+    nox.test.assert_eq_int(len(presses), count, "late tap after unmount is ignored")
+    nox.test.assert_eq_int(focused_id(manager), 0, "late tap does not focus")
+
+
+def check_binding_lifecycle() -> None:
+    tester: WidgetTester = WidgetTester()
+    tester.pump_widget(Text("plain"), 200.0, 100.0)
+    nox.test.assert_true(require_root(tester).focus is None, "plain widgets carry no focus binding")
+    tester.pump_widget(Button("Only", _press_home), 200.0, 100.0)
+    element: Element = require_root(tester)
+    binding: FocusBinding | None = element.focus
+    if binding is None:
+        raise Exception("button has no focus binding")
+    tester.pump.mount(Text("empty"), 200.0, 100.0)
+    nox.test.assert_true(element.focus is None, "unmount drops the binding")
+    nox.test.assert_true(binding.node is None and binding.manager is None, "dispose clears the binding")
+
+
+check_only_top_page_takes_focus()
+check_binding_lifecycle()
+check_press_and_unmount()
+print("focus ops ok")

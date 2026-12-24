@@ -4,7 +4,8 @@ from aura.rendering.layer import PaintingContext
 from aura.rendering.render_object import RenderBox
 from aura.semantics.semantics_node import ACTION_TAP, SemanticsNode
 from aura.text.measure import measure_height, measure_width
-from aura.widgets.framework import Element, RenderObjectWidget
+from aura.input.focus import FocusBinding
+from aura.widgets.framework import Element, RenderObjectWidget, focus_binding, focus_tap
 from aura.foundation.window_metrics import WindowMetrics
 from aura.widgets.theme import ThemeData, resolved_theme
 from aura.widgets.window_metrics import window_metrics_if_present
@@ -144,8 +145,9 @@ class Button(RenderObjectWidget):
         return RenderButton()
 
     def sync_render(self, element: Element) -> None:
-        element.remember_press(self.on_press)
-        element.ensure_button_focus()
+        focus: FocusBinding = focus_binding(element)
+        focus.remember_press(self.on_press)
+        focus.ensure_key_node()
         scale: float = 1.0
         color: int = self.color
         background: int = self.background
@@ -160,7 +162,7 @@ class Button(RenderObjectWidget):
                 scale = metrics.font_scale
         if scale <= 0.0:
             scale = 1.0
-        element.apply_button(self.label, self.font_size * scale, color, background, self.text_align, element.press_and_focus)
+        element.apply_button(self.label, self.font_size * scale, color, background, self.text_align, focus_tap(element))
         if self.has_secondary == 1:
             element.apply_secondary(self.on_secondary)
         else:

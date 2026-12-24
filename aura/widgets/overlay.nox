@@ -8,7 +8,8 @@ from aura.rendering.layer import PaintingContext
 from aura.rendering.render_object import HitTestResult, RenderBox
 from aura.text.text import Text
 from aura.widgets.platform_route import PlatformRouteRequest
-from aura.widgets.framework import BuildContext, Element, PageSink, RenderElement, RenderObjectWidget, StatelessWidget, StatefulWidget, State, Widget, route_begin_interactive, route_back, route_can_begin_interactive, route_finish_interactive, route_overlay_back, route_platform, route_update_interactive
+from aura.input.focus import FocusBinding
+from aura.widgets.framework import BuildContext, Element, PageSink, RenderElement, RenderObjectWidget, StatelessWidget, StatefulWidget, State, Widget, focus_binding, focus_tap, route_begin_interactive, route_back, route_can_begin_interactive, route_finish_interactive, route_overlay_back, route_platform, route_update_interactive
 from aura.widgets.key import IntValueKey, Key
 from aura.widgets.type_ids import alloc_type_id
 
@@ -319,6 +320,9 @@ class OverlayElement(RenderElement):
             active = len(self.children) - 1
         return route_finish_interactive(self.children[active], commit)
 
+    def first_focus_child(self) -> int:
+        return 0
+
     def handle_platform_route(self, request: PlatformRouteRequest) -> int:
         i: int = len(self.children) - 1
         while i >= 0:
@@ -419,8 +423,9 @@ class ModalLayer(RenderObjectWidget):
         return [self.child]
 
     def sync_render(self, element: Element) -> None:
-        element.remember_press(self.on_barrier)
-        element.apply_modal(self.mode, self.place_x, self.place_y, DIM, element.press_and_focus)
+        focus: FocusBinding = focus_binding(element)
+        focus.remember_press(self.on_barrier)
+        element.apply_modal(self.mode, self.place_x, self.place_y, DIM, focus_tap(element))
 
 
 class DialogState(State):

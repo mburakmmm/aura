@@ -3,7 +3,8 @@ from aura.rendering.layer import PaintingContext
 from aura.rendering.render_object import RenderBox
 from aura.semantics.semantics_node import ACTION_TAP, SemanticsNode
 from aura.text.measure import measure_height, measure_width
-from aura.widgets.framework import Element, RenderObjectWidget
+from aura.input.focus import FocusBinding
+from aura.widgets.framework import Element, RenderObjectWidget, focus_binding, focus_tap
 from aura.widgets.key import Key
 from aura.widgets.theme import theme_for_element
 from aura.widgets.type_ids import alloc_type_id
@@ -91,11 +92,12 @@ class Toggle(RenderObjectWidget):
         return RenderToggle()
 
     def sync_render(self, element: Element) -> None:
-        element.remember_press(self.on_toggle)
-        element.ensure_button_focus()
+        focus: FocusBinding = focus_binding(element)
+        focus.remember_press(self.on_toggle)
+        focus.ensure_key_node()
         scheme_text: int = theme_for_element(element).scheme.text
         scheme_track: int = theme_for_element(element).scheme.button
         scheme_thumb: int = theme_for_element(element).scheme.button_text
         if self.checked:
             scheme_thumb = theme_for_element(element).scheme.accent
-        element.apply_toggle(self.checked, self.label, scheme_text, scheme_track, scheme_thumb, element.press_and_focus)
+        element.apply_toggle(self.checked, self.label, scheme_text, scheme_track, scheme_thumb, focus_tap(element))

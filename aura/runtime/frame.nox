@@ -13,7 +13,7 @@ from aura.input.gesture import GestureArena
 from aura.rendering.render_object import PHASE_BUILD, PHASE_IDLE, HitTestResult, PipelineOwner, RenderBox, RenderView, dispatch_semantics_action, invoke_press
 from aura.semantics.semantics_node import ACTION_DECREMENT, ACTION_INCREMENT
 from aura.files.listing import apply_listing
-from aura.widgets.framework import BuildOwner, Element, Widget, mount_tree, route_begin_interactive, route_can_begin_interactive, route_finish_interactive, route_platform, route_update_interactive
+from aura.widgets.framework import BuildOwner, Element, Widget, mount_tree, route_begin_interactive, route_can_begin_interactive, route_finish_interactive, route_platform, route_update_interactive, sync_focus_geometry
 from aura.widgets.scheduler import Scheduler
 from aura.widgets.navigator import pop_system_route
 from aura.widgets.overlay import dismiss_system_overlay
@@ -177,7 +177,7 @@ class FramePump:
         root: Element | None = self.root
         if root is not None:
             self.focus.begin_traversal_sync()
-            root.sync_focus_geometry()
+            sync_focus_geometry(root)
             self.focus.end_traversal_sync()
         canvas.clear(self.background)
         self.pipeline.flush_scene(canvas)

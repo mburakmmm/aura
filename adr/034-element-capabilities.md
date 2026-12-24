@@ -1,6 +1,6 @@
 # ADR-034 Element yetenekleri (taslak)
 
-Durum: kabul edildi (6 Kasım 2026). Aşama 1a ve 1b (gezgin, rota ve overlay) uygulandı; odak ve `apply_*` aşamaları sırada. Ayrıntı en altta.
+Durum: kabul edildi (6 Kasım 2026). Aşama 1a, 1b (gezgin, rota ve overlay) ve 3 (odak) uygulandı; `apply_*` aşaması sırada. Ayrıntı en altta.
 
 ## Context
 
@@ -70,4 +70,17 @@ Karar ayrıntıları:
 - Overlay kayıt defteri somut `OverlayElement` tipindedir. `Widget.seed_overlay` artık `PageSink` alır.
 - Genel API aynı: `Navigator`, `Overlay`, `navigator_of`, `overlay_of` imzaları değişmedi.
 
-Kalan: odak ve tuş (8 metot, aşama 3) ve `apply_*` ailesi (20 metot, aşama 4). Aşama 2 (overlay) 1b ile birleşti.
+Aşama 2 (overlay) 1b ile birleşti.
+
+### Aşama 3 (24 Aralık 2026, sürüm 1.3.5)
+
+Odak ve tuş işinin 8 metodu (`remember_press`, `ensure_button_focus`, `focus_field`, `take_focus`, `sync_focus_geometry`, `press_and_focus`, `handle_key`, `handle_text`) `Element` tabanından çıktı. `Element` tabanı 52 metottan 44'e indi (ilk durum 73).
+
+- `FocusOps` protokolü yazılmadı. Sekiz metodun yedisinin tek uygulaması vardı, bu yüzden yetenek somut `FocusBinding` sınıfıdır (`aura/input/focus.nox`). Element'i tanımaz; girdi katmanı widget katmanını içe aktarmaz.
+- Alan `Element.focus: FocusBinding | None`'dır, `focus_binding(element)` ilk istekte kurar, `Element.unmount` `dispose` edip boşaltır.
+- Tek ezilen metot `sync_focus_geometry` idi: gezgin yalnız üstteki sayfaya iner. Yerini serbest `sync_focus_geometry(element)` fonksiyonu ve `RouteOps.first_focus_child` aldı.
+- Tuş tüketimi artık `FocusNode.consumes_keys` bayrağıdır. `FocusManager` son tuşu düğüme zaten yazdığı için düğmenin ayrı işleyicileri gereksizdi.
+- Dokunma işleyicisi `focus_tap(element)` Element'i yakalar. Kutuyu doğrudan `FocusBinding` metoduna bağlamak Nox 2.1.30'da çıkışta kilitleniyordu: döngü toplayıcı fonksiyon alanını kilit elindeyken bırakıyor, zincir yaşayan `FocusManager`'a varınca aynı kilidi bekliyordu. 2.9.23'te görülmedi; hangi sürümde kapandığı bilinmiyor.
+- Ölçüm (sırası değiştirilen on iki koşu, ortanca, 10.000 widget): kurulum 7,32 → 7,23 ms, boyama 1,36 → 1,28 ms, yerleşim 1,02 → 1,07 ms. Yerleşimdeki 0,05 ms küçük ama çeyrekliklerin hepsinde görülüyor; yerleşim kodu değişmedi, nedeni araştırılmadı. Ayırma sayısı aynı.
+
+Kalan: `apply_*` ailesi (20 metot, aşama 4).

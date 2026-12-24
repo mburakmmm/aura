@@ -1,5 +1,5 @@
 from aura.foundation.color import COLOR_ACCENT, COLOR_FIELD, COLOR_TEXT, rgb, rgba
-from aura.input.focus import FocusManager, FocusNode
+from aura.input.focus import FocusBinding, FocusManager, FocusNode
 from aura.platform.bridge import add_text_geometry_boundary, begin_text_geometry_snapshot, end_text_geometry_snapshot, sync_text_configuration, sync_text_geometry, sync_text_input
 from aura.rendering.layer import PaintingContext
 from aura.rendering.render_object import RenderBox
@@ -8,7 +8,7 @@ from aura.text.editing import TextEditingController, TextEditingValue, apply_sem
 from aura.text.measure import TextLine, layout_lines, line_for_offset, measure_height, measure_width
 from aura.text.input_configuration import TextInputConfiguration
 from aura.text.grapheme import next_grapheme_boundary
-from aura.widgets.framework import Element, RenderObjectWidget
+from aura.widgets.framework import Element, RenderObjectWidget, focus_binding, focus_tap
 from aura.foundation.window_metrics import BRIGHTNESS_DARK, TEXT_DIRECTION_RTL, WindowMetrics
 from aura.widgets.theme import ThemeData, resolved_theme
 from aura.widgets.window_metrics import window_metrics_if_present
@@ -315,11 +315,12 @@ class TextField(RenderObjectWidget):
     def sync_render(self, element: Element) -> None:
         self.controller.bind(element.element_id)
         self.controller.configure_action(self.configuration.action, self.multiline, self.on_action, self.has_action)
-        _ensure_focus(element, self.controller.target_id)
+        focus: FocusBinding = focus_binding(element)
+        _ensure_focus(focus, self.controller.target_id)
         box: RenderBox | None = element.render
         if box is None:
             return
-        box.set_tap(element.focus_field)
+        box.set_tap(focus_tap(element))
         controller: TextEditingController = self.controller
         def select_word() -> None:
             controller.select_word_at(controller.cursor)
@@ -330,7 +331,7 @@ class TextField(RenderObjectWidget):
         reveal: int = 0
         rtl: int = 0
         metrics: WindowMetrics | None = window_metrics_if_present(element)
-        if _field_is_focused(element):
+        if focus.is_focused():
             reveal = 1
         if metrics is not None and metrics.text_direction == TEXT_DIRECTION_RTL:
             rtl = 1
@@ -340,7 +341,7 @@ class TextField(RenderObjectWidget):
         if theme.brightness != BRIGHTNESS_DARK:
             fill = rgb(255, 255, 255)
         box.set_text_colors(fill, theme.scheme.text)
-        if _field_is_focused(element):
+        if focus.is_focused():
             config: TextInputConfiguration = self.configuration
             sync_text_configuration(config.input_type, config.action, config.multiline, config.secure, config.autocorrect, config.capitalization, config.autofill_payload())
             sync_text_input(value.text, value.generation, value.revision, value.selection.base_offset, value.selection.extent_offset, value.composing.start, value.composing.end)
@@ -390,29 +391,17 @@ def _join_lines(lines: list[str]) -> str:
     return joined
 
 
-def _field_is_focused(element: Element) -> bool:
-    node: FocusNode | None = element.focus_node
-    manager: FocusManager | None = element.focus_manager
-    if node is None or manager is None:
-        return False
-    focused: FocusNode | None = manager.focused
-    if focused is None:
-        return False
-    return focused.node_id == node.node_id
-
-
-def _ensure_focus(element: Element, target_id: int) -> None:
-    manager: FocusManager | None = element.focus_manager
+def _ensure_focus(focus: FocusBinding, target_id: int) -> None:
+    manager: FocusManager | None = focus.manager
     if manager is None:
         return
-    node: FocusNode | None = element.focus_node
+    node: FocusNode | None = focus.node
     if node is None:
         created: FocusNode = FocusNode()
         created.insert_target = target_id
         created.on_focus = _focus_begin(target_id)
         created.on_blur = _focus_end(target_id)
-        element.focus_node = created
-        manager.attach(created)
+        focus.attach(created)
         focused: FocusNode | None = manager.focused
         claim: bool = True
         if focused is not None:

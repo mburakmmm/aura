@@ -2,6 +2,14 @@
 
 Bu dosya yayımlanan sürümleri tutar. Sürüm numarası `nox.json` ile, git etiketi `v` önekiyle aynıdır. Sonraki teslimatların sırası [roadmap.md](roadmap.md) dosyasındadır.
 
+## 1.3.5
+
+Odak ve basma işi `Element` tabanından çıktı (ADR-034 aşama 3). Genel adlar, imzalar ve davranış değişmedi.
+
+- `Element` tabanı 52 metottan 44’e indi. Yetenek `Element.focus: FocusBinding | None` alanıdır ve yalnız odak alan ya da basılan widget’ta kurulur.
+- Belgelenmemiş `Element` metotlarını kendi `RenderObjectWidget`’ında çağıranlar için geçiş: `element.remember_press(h)` → `focus_binding(element).remember_press(h)`, `element.ensure_button_focus()` → `focus_binding(element).ensure_key_node()`, `element.press_and_focus` → `focus_tap(element)`. Üçü de `aura/widgets/framework.nox` ve `aura/input/focus.nox` içindedir. `Element.focus_node`, `press` ve `has_press` alanları kalktı.
+- Yeni test: `tests/focus_ops_test.nox` Tab’ın yalnız üstteki sayfada kaldığını, güncellemenin odağı koruduğunu ve sökülen düğmeye geç gelen dokunuşun boşa düştüğünü doğrular. Davranış bölümü değişiklikten önceki kodda da geçti.
+
 ## 1.3.4
 
 Yeni Nox’un gereksiz kıldığı geçici çözümler kalktı. Genel adlar ve imzalar değişmedi. **En düşük Nox sürümü 2.1.30 oldu.**

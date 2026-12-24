@@ -495,10 +495,10 @@ class NavigatorElement(RenderElement):
             box.end_interactive_pop()
         self.interactive_pop = False
 
-    def sync_focus_geometry(self) -> None:
+    def first_focus_child(self) -> int:
         if len(self.children) == 0:
-            return
-        self.children[len(self.children) - 1].sync_focus_geometry()
+            return 0
+        return len(self.children) - 1
 
     def _add(self, name: str, page: Widget) -> None:
         self.entries.append(NavEntry(name, self._take_id(), page))

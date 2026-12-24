@@ -30,6 +30,7 @@ class FocusNode:
     has_key: bool
     on_text: (int) -> None
     has_text: bool
+    consumes_keys: bool
     last_key: int
     last_down: int
     last_text: int
@@ -53,6 +54,7 @@ class FocusNode:
         self.has_key = False
         self.on_text = _noop_text
         self.has_text = False
+        self.consumes_keys = False
         self.last_key = 0
         self.last_down = 0
         self.last_text = 0
@@ -179,7 +181,7 @@ class FocusManager:
         if not focused.has_key:
             focused.last_key = code
             focused.last_down = is_down
-            return False
+            return focused.consumes_keys
         return focused.on_key(code, is_down)
 
     def handle_traversal(self, code: int, modifiers: int) -> bool:
@@ -290,6 +292,69 @@ class FocusManager:
         focused.last_text = code
         if focused.has_text:
             focused.on_text(code)
+
+
+def _noop_press() -> None:
+    pass
+
+
+# Bir elementin odak ve basma yeteneği. Element'e geri başvurmaz; `dispose`
+# sonrası geç gelen olay boşa düşer.
+class FocusBinding:
+    manager: FocusManager | None
+    node: FocusNode | None
+    press: () -> None
+
+    def __init__(self, manager: FocusManager | None) -> None:
+        self.manager = manager
+        self.node = None
+        self.press = _noop_press
+
+    def remember_press(self, handler: () -> None) -> None:
+        self.press = handler
+
+    def attach(self, node: FocusNode) -> None:
+        manager: FocusManager | None = self.manager
+        if manager is None:
+            return
+        self.node = node
+        manager.attach(node)
+
+    def ensure_key_node(self) -> None:
+        if self.node is not None or self.manager is None:
+            return
+        node: FocusNode = FocusNode()
+        node.consumes_keys = True
+        self.attach(node)
+
+    def take(self) -> None:
+        manager: FocusManager | None = self.manager
+        node: FocusNode | None = self.node
+        if manager is not None and node is not None:
+            manager.focus(node)
+
+    def press_and_focus(self) -> None:
+        self.take()
+        self.press()
+
+    def is_focused(self) -> bool:
+        manager: FocusManager | None = self.manager
+        node: FocusNode | None = self.node
+        if manager is None or node is None:
+            return False
+        focused: FocusNode | None = manager.focused
+        if focused is None:
+            return False
+        return focused.node_id == node.node_id
+
+    def dispose(self) -> None:
+        manager: FocusManager | None = self.manager
+        node: FocusNode | None = self.node
+        if manager is not None and node is not None:
+            manager.detach(node)
+        self.node = None
+        self.manager = None
+        self.press = _noop_press
 
 
 def _absolute(value: float) -> float:

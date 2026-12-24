@@ -1,6 +1,6 @@
 from aura.core.diagnostics import FrameworkError
 from aura.widgets.scope import ScopeAsk
-from aura.input.focus import FocusManager, FocusNode
+from aura.input.focus import FocusBinding, FocusManager, FocusNode
 from aura.rendering.painter import Painter
 from aura.rendering.render_object import PipelineOwner, RenderBox
 from aura.widgets.key import KEY_GLOBAL, Key
@@ -113,6 +113,10 @@ protocol RouteOps:
         pass
 
     def handle_platform_route(self, request: PlatformRouteRequest) -> int:
+        pass
+
+    # Odak gezmesi bu indeksten başlar; gezgin yalnız en üstteki sayfayı açar.
+    def first_focus_child(self) -> int:
         pass
 
 
@@ -460,10 +464,6 @@ class BuildOwner:
         found.mark_dirty()
 
 
-def _noop_press() -> None:
-    pass
-
-
 class Element:
     element_id: int
     widget: Widget | None
@@ -480,9 +480,7 @@ class Element:
     rebuild_count: int
     global_key_id: int
     dependents: list[Element]
-    press: () -> None
-    has_press: bool
-    focus_node: FocusNode | None
+    focus: FocusBinding | None
     signal_ids: list[int]
     stale_signal_ids: list[int]
     routes: RouteOps | None
@@ -504,9 +502,7 @@ class Element:
         self.rebuild_count = 0
         self.global_key_id = 0
         self.dependents = []
-        self.press = _noop_press
-        self.has_press = False
-        self.focus_node = None
+        self.focus = None
         self.signal_ids = []
         self.stale_signal_ids = []
         self.routes = None
@@ -616,18 +612,15 @@ class Element:
             i = i + 1
         self.children = []
         self.widget = None
-        self.press = _noop_press
-        self.has_press = False
         state: State | None = self.state
         if state is not None:
             if not state.disposed:
                 state.dispose()
             self.state = None
-        focus_node: FocusNode | None = self.focus_node
-        manager: FocusManager | None = self.focus_manager
-        if focus_node is not None and manager is not None:
-            manager.detach(focus_node)
-            self.focus_node = None
+        focus: FocusBinding | None = self.focus
+        if focus is not None:
+            focus.dispose()
+            self.focus = None
         render: RenderBox | None = self.render
         if render is not None:
             render.detach()
@@ -935,64 +928,6 @@ class Element:
             raise FrameworkError("flex has no render object")
         box.set_flex_style(axis, main_align, cross_align, main_size, spacing, reverse)
 
-    def remember_press(self, handler: () -> None) -> None:
-        self.press = handler
-        self.has_press = True
-
-    def ensure_button_focus(self) -> None:
-        if self.focus_node is not None:
-            return
-        manager: FocusManager | None = self.focus_manager
-        if manager is None:
-            return
-        node: FocusNode = FocusNode()
-        node.on_key = self.handle_key
-        node.has_key = True
-        node.on_text = self.handle_text
-        node.has_text = True
-        self.focus_node = node
-        manager.attach(node)
-
-    def focus_field(self) -> None:
-        self.take_focus()
-
-    def take_focus(self) -> None:
-        manager: FocusManager | None = self.focus_manager
-        node: FocusNode | None = self.focus_node
-        if manager is not None and node is not None:
-            manager.focus(node)
-
-    def sync_focus_geometry(self) -> None:
-        node: FocusNode | None = self.focus_node
-        box: RenderBox | None = self.render
-        manager: FocusManager | None = self.focus_manager
-        if node is not None and box is not None and manager is not None:
-            manager.update_bounds(node, box.absolute_x(), box.absolute_y(), box.width, box.height)
-            focused: FocusNode | None = manager.focused
-            if focused is not None and focused.node_id == node.node_id and node.insert_target != 0:
-                box.sync_text_geometry()
-        i: int = 0
-        while i < len(self.children):
-            self.children[i].sync_focus_geometry()
-            i = i + 1
-
-    def press_and_focus(self) -> None:
-        self.take_focus()
-        if self.has_press:
-            self.press()
-
-    def handle_key(self, code: int, is_down: int) -> bool:
-        node: FocusNode | None = self.focus_node
-        if node is not None:
-            node.last_key = code
-            node.last_down = is_down
-        return True
-
-    def handle_text(self, code: int) -> None:
-        node: FocusNode | None = self.focus_node
-        if node is not None:
-            node.last_text = code
-
     def _register_key(self) -> None:
         widget: Widget | None = self.widget
         if widget is None:
@@ -1250,6 +1185,44 @@ def _can_update(old: Element, widget: Widget) -> bool:
     if left is None or right is None:
         return False
     return left.equals(right)
+
+
+def focus_binding(element: Element) -> FocusBinding:
+    current: FocusBinding | None = element.focus
+    if current is not None:
+        return current
+    created: FocusBinding = FocusBinding(element.focus_manager)
+    element.focus = created
+    return created
+
+
+# Dokunma işleyicisi yeteneği değil Element'i yakalar. Kutu doğrudan
+# FocusBinding'e bağlanırsa Nox 2.1.30'un döngü toplayıcısı çıkışta kilitlenir.
+def focus_tap(element: Element) -> () -> None:
+    def tap() -> None:
+        binding: FocusBinding | None = element.focus
+        if binding is not None:
+            binding.press_and_focus()
+    return tap
+
+
+def sync_focus_geometry(element: Element) -> None:
+    binding: FocusBinding | None = element.focus
+    if binding is not None:
+        node: FocusNode | None = binding.node
+        manager: FocusManager | None = binding.manager
+        box: RenderBox | None = element.render
+        if node is not None and box is not None and manager is not None:
+            manager.update_bounds(node, box.absolute_x(), box.absolute_y(), box.width, box.height)
+            if node.insert_target != 0 and binding.is_focused():
+                box.sync_text_geometry()
+    i: int = 0
+    ops: RouteOps | None = element.routes
+    if ops is not None:
+        i = ops.first_focus_child()
+    while i < len(element.children):
+        sync_focus_geometry(element.children[i])
+        i = i + 1
 
 
 def route_overlay_back(element: Element) -> int:
