@@ -3,7 +3,6 @@ from aura.widgets.scope import ScopeAsk
 from aura.input.focus import FocusManager, FocusNode
 from aura.rendering.painter import Painter
 from aura.rendering.render_object import PipelineOwner, RenderBox
-from aura.widgets.int_index import IntIndex
 from aura.widgets.key import KEY_GLOBAL, Key
 from aura.widgets.scheduler import Scheduler
 from aura.widgets.platform_route import PlatformRouteRequest
@@ -154,8 +153,7 @@ class State:
 
 _owners: list[BuildOwner] = []
 _scope_ids: list[int] = []
-_watchers: dict[int, IntIndex] = {}
-_empty_watchers: int = 0
+_watchers: dict[int, dict[int, int]] = {}
 _edges: dict[int, list[int]] = {}
 _state_dirty: dict[int, int] = {}
 _state_evaluating: dict[int, int] = {}
@@ -254,11 +252,8 @@ def _add_edge(source_id: int, computed_id: int) -> None:
 
 def _add_watcher(reactive_id: int, element_id: int) -> None:
     if reactive_id not in _watchers:
-        _watchers[reactive_id] = IntIndex()
-    watchers: IntIndex = _watchers[reactive_id]
-    if watchers.live == 0 and len(watchers.entries) > 0:
-        _empty_watchers = _empty_watchers - 1
-    watchers.put(element_id, 1)
+        _watchers[reactive_id] = {}
+    _watchers[reactive_id][element_id] = 1
 
 
 def track_signal(reactive_id: int) -> None:
@@ -282,10 +277,8 @@ def track_signal(reactive_id: int) -> None:
 def _dirty_watchers(reactive_id: int) -> None:
     if reactive_id not in _watchers:
         return
-    watchers: IntIndex = _watchers[reactive_id]
-    for element_id in watchers.entries:
-        if watchers.entries[element_id] >= 0:
-            dirty_element_id(element_id)
+    for element_id in _watchers[reactive_id]:
+        dirty_element_id(element_id)
 
 
 def notify_signal(reactive_id: int) -> None:
@@ -304,17 +297,8 @@ def notify_signal(reactive_id: int) -> None:
 def signal_watcher_total() -> int:
     total: int = 0
     for reactive_id in _watchers:
-        total = total + _watchers[reactive_id].live
+        total = total + len(_watchers[reactive_id])
     return total
-
-
-def _compact_watchers() -> None:
-    fresh: dict[int, IntIndex] = {}
-    for reactive_id in _watchers:
-        if _watchers[reactive_id].live > 0:
-            fresh[reactive_id] = _watchers[reactive_id]
-    _watchers = fresh
-    _empty_watchers = 0
 
 
 def forget_element_signals(element_id: int, signal_ids: list[int]) -> None:
@@ -322,14 +306,11 @@ def forget_element_signals(element_id: int, signal_ids: list[int]) -> None:
     while i < len(signal_ids):
         reactive_id: int = signal_ids[i]
         if reactive_id in _watchers:
-            watchers: IntIndex = _watchers[reactive_id]
-            was_live: int = watchers.live
-            watchers.remove(element_id)
-            if was_live > 0 and watchers.live == 0:
-                _empty_watchers = _empty_watchers + 1
+            if element_id in _watchers[reactive_id]:
+                del _watchers[reactive_id][element_id]
+            if len(_watchers[reactive_id]) == 0:
+                del _watchers[reactive_id]
         i = i + 1
-    if _empty_watchers > 256 and _empty_watchers * 2 > len(_watchers):
-        _compact_watchers()
 
 
 _next_owner_id: int = 0
@@ -346,7 +327,7 @@ def retire_owner(owner: BuildOwner) -> None:
     owner.key_elements = []
     owner.mounted_ids = []
     owner.mounted_elements = []
-    owner.mounted_index = IntIndex()
+    owner.mounted_index = {}
     kept: list[BuildOwner] = []
     i: int = 0
     while i < len(_owners):
@@ -363,7 +344,7 @@ class BuildOwner:
     key_elements: list[Element]
     mounted_ids: list[int]
     mounted_elements: list[Element]
-    mounted_index: IntIndex
+    mounted_index: dict[int, int]
     widgets_built: int
     elements_updated: int
 
@@ -374,7 +355,7 @@ class BuildOwner:
         self.key_elements = []
         self.mounted_ids = []
         self.mounted_elements = []
-        self.mounted_index = IntIndex()
+        self.mounted_index = {}
         self.widgets_built = 0
         self.elements_updated = 0
         _owners.append(self)
@@ -428,27 +409,26 @@ class BuildOwner:
         self.key_elements = elements
 
     def register_element(self, element: Element) -> None:
-        index: int = self.mounted_index.get(element.element_id)
-        if index >= 0:
-            self.mounted_elements[index] = element
+        if element.element_id in self.mounted_index:
+            self.mounted_elements[self.mounted_index[element.element_id]] = element
             return
-        self.mounted_index.put(element.element_id, len(self.mounted_ids))
+        self.mounted_index[element.element_id] = len(self.mounted_ids)
         self.mounted_ids.append(element.element_id)
         self.mounted_elements.append(element)
 
     def unregister_element(self, element_id: int) -> None:
-        index: int = self.mounted_index.get(element_id)
-        if index < 0:
+        if element_id not in self.mounted_index:
             return
+        index: int = self.mounted_index[element_id]
         last: int = len(self.mounted_ids) - 1
         if index != last:
             moved_id: int = self.mounted_ids[last]
             self.mounted_ids[index] = moved_id
             self.mounted_elements[index] = self.mounted_elements[last]
-            self.mounted_index.put(moved_id, index)
+            self.mounted_index[moved_id] = index
         self.mounted_ids.pop()
         self.mounted_elements.pop()
-        self.mounted_index.remove(element_id)
+        del self.mounted_index[element_id]
 
     def drop_element(self, element_id: int) -> None:
         found: Element | None = self.element_by_id(element_id)
@@ -467,10 +447,9 @@ class BuildOwner:
         retire_owner(self)
 
     def element_by_id(self, element_id: int) -> Element | None:
-        index: int = self.mounted_index.get(element_id)
-        if index < 0:
+        if element_id not in self.mounted_index:
             return None
-        return self.mounted_elements[index]
+        return self.mounted_elements[self.mounted_index[element_id]]
 
     def dirty_element_id(self, element_id: int) -> None:
         found: Element | None = self.element_by_id(element_id)
@@ -744,13 +723,13 @@ class Element:
         while ni <= suffix_new:
             token_new: str = _key_token(new_widgets[ni])
             if token_new != "":
-                if token_new in keyed and keyed[token_new] >= 0:
+                if token_new in keyed:
                     oi: int = keyed[token_new]
                     if used[oi] == 0 and _can_update(old[oi], new_widgets[ni]):
                         old[oi].update(new_widgets[ni])
                         result[ni] = old[oi]
                         used[oi] = 1
-                        keyed[token_new] = -1
+                        del keyed[token_new]
                     else:
                         raise FrameworkError("Widget reused with incompatible key")
                 else:

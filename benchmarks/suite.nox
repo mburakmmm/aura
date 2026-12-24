@@ -1,3 +1,4 @@
+import nox.mem
 from aura.animation.ticker import AnimationController
 from aura.controls import Button
 from aura.core.mode import MODE_PROFILE, MODE_RELEASE, set_mode
@@ -89,7 +90,12 @@ def deep_tree(levels: int) -> Widget:
     return child
 
 
+_counting: int = 0
+
+
 def report(name: str, tester: WidgetTester) -> None:
+    if _counting == 1:
+        return
     print(name + " " + format_frame(tester.pump))
 
 
@@ -110,7 +116,8 @@ def bench_reconcile() -> None:
     root.update(Column(boxes(10000)))
     update_ms: float = (mono_time() - started) * 1000.0
     tester.pump_frame()
-    print("reconcile update_ms=" + str(update_ms))
+    if _counting == 0:
+        print("reconcile update_ms=" + str(update_ms))
     report("reconcile", tester)
 
 
@@ -145,7 +152,8 @@ def bench_animation() -> None:
     tester.pump_frame()
     if controller.value < 0.4:
         raise Exception("animation")
-    print("animation value=" + str(controller.value))
+    if _counting == 0:
+        print("animation value=" + str(controller.value))
     report("animation", tester)
 
 
@@ -192,6 +200,8 @@ def bench_signal_scale(count: int) -> None:
     notify_all_ms: float = (mono_time() - started) * 1000.0
     tester.pump_frame()
     rebuild_all_ms: float = tester.pump.build_ms
+    if _counting == 1:
+        return
     print("signal_scale readers=" + str(count) + " mount_ms=" + str(mount_ms) + " notify_one_ms=" + str(notify_one_ms) + " rebuild_one_ms=" + str(rebuild_one_ms) + " notify_all_ms=" + str(notify_all_ms) + " rebuild_all_ms=" + str(rebuild_all_ms) + " rebuilt_one=" + str(rebuilt_one) + " widgets_built_all=" + str(tester.pump.widgets_built))
 
 
@@ -209,6 +219,32 @@ def bench_button() -> None:
         raise Exception("button")
 
 
+def signal_scale_1000() -> None:
+    bench_signal_scale(1000)
+
+
+def count_memory(name: str, scenario: () -> None) -> None:
+    before: nox.mem.MemStats = nox.mem.stats()
+    scenario()
+    after: nox.mem.MemStats = nox.mem.stats()
+    print("memory " + name + " allocations=" + str(after.allocations - before.allocations) + " bytes=" + str(after.bytes_allocated - before.bytes_allocated))
+
+
+def run_memory() -> None:
+    # Sayım süreleri bozar; bu yüzden süre turundan sonra ayrı koşulur.
+    _counting = 1
+    count_memory("build", bench_build)
+    count_memory("reconcile", bench_reconcile)
+    count_memory("list", bench_list)
+    count_memory("deep", bench_deep)
+    count_memory("text", bench_text)
+    count_memory("animation", bench_animation)
+    count_memory("signal", bench_signal)
+    count_memory("signal_scale_1000", signal_scale_1000)
+    count_memory("button", bench_button)
+    _counting = 0
+
+
 def run_benchmarks() -> None:
     set_mode(MODE_PROFILE)
     bench_build()
@@ -223,6 +259,7 @@ def run_benchmarks() -> None:
     bench_signal_scale(1000)
     bench_signal_scale(2000)
     bench_button()
+    run_memory()
     set_mode(MODE_RELEASE)
     print("benchmarks ok")
 

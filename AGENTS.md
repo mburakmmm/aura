@@ -2570,4 +2570,4 @@ Nox 2.0.x’te AGENTS.md yazıldığında olmayan veya bilinmeyen, kurulu `noxc`
 
 Hâlâ geçerli sınırlar: `isinstance` yok, `weakref` yok. Sözlüklü döngü, doğrusal silme ve jenerik taban sınırları Nox 2.1’de kalktı (`docs/nox-uyumu.md`); ADR-001’in paralel liste kuralı bir ADR ile değişene kadar sürer.
 
-Nox sürüm aralığı `toolchain/manifest.json` içinde yazılır. Sınanan aralık 2.0.188–2.9.23’tür; bu bölüm Nox’u değiştirme izni vermez (bölüm 76 ve 111).
+Nox sürüm aralığı `toolchain/manifest.json` içinde yazılır. Sınanan aralık 2.1.30–2.9.23’tür; bu bölüm Nox’u değiştirme izni vermez (bölüm 76 ve 111).

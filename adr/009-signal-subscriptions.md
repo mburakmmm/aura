@@ -42,3 +42,5 @@ Sonuç (düşük yükte üç koşu, `noxc 2.0.188`): 2000 okuyucu kurulumu 146 �
 Alternatives: Her silmede sözlük kullanmak (Nox'ta doğrusal). Zayıf referans (Nox'ta yok). Sinyalde element nesnesi tutmak (sarkan referans).
 
 Migration: Kayıt alanları dahilidir; genel API değişmedi. Nox `del` maliyeti düzelirse `IntIndex` düz sözlüğe indirilebilir.
+
+Güncelleme (2026-12-24, 1.3.4): Nox 2.1.3 silmeyi amortize sabit zamana indirdi. `IntIndex` kaldırıldı; `BuildOwner` ve sinyal başına izleyici kümesi düz `dict[int, int]` kullanır, izleyicisi kalmayan sinyalin kaydı hemen silinir. Dönüşümlü yedi koşuda ortancalar: 10.000 widget kurulumu 7,9 → 7,7 ms, `reconcile` 3,9 → 4,2 ms, 2000 okuyucu kurulumu 2,1 → 1,9 ms, hepsinin yeniden kurulumu 1,3 → 1,0 ms. Farklar ölçüm gürültüsünün içindedir.

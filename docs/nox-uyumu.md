@@ -4,8 +4,8 @@ Bu belge Aura'nın dayandığı Nox sürümünü ve Nox 2.x'te sınanmış dil g
 
 ## Sürüm durumu
 
-- `toolchain/manifest.json` Nox aralığını `2.0.188`–`2.9.23` ve CI etiketini `v2.9.23` olarak sabitler. CI etiketi aralığın en üstüne eşit olmak zorundadır. `scripts/mobile_package.py` bunu denetler.
-- Alt sınır `2.0.188`'dir: tam kapının geçtiği en eski sürüm odur. ADR-034'ün protokol tipli alanları Nox 2.0.34'ten eskisinde derlenmez.
+- `toolchain/manifest.json` Nox aralığını `2.1.30`–`2.9.23` ve CI etiketini `v2.9.23` olarak sabitler. CI etiketi aralığın en üstüne eşit olmak zorundadır. `scripts/mobile_package.py` bunu denetler.
+- Alt sınır `2.1.30`'dur: Nox testleri ve on self-check'in geçtiği en eski sürüm odur (macOS arm64, kaynaktan derlenmiş `noxc`). Aura silmenin amortize sabit zaman olmasına (2.1.3), `nox.mem.stats()`'a (2.1.5) ve modül globalini `return` ile döndürmenin çökmemesine (2.1.30) dayanır.
 - Sabitin yükseltilmesi ayrı bir iştir: `manifest.json`, `components.json`, `.github/workflows/certify.yml` ve `mobile_package.py` içindeki örnek birlikte güncellenir, sonra `scripts/certify.sh` üç kabukta geçmelidir.
 - Gömme ABI'si `NOX_EMBED_ABI 1` olarak sürer.
 - Yerel doğrulama macOS arm64'te yapıldı. Windows ve Linux CI'da yeni etiketle ilk kez koşacak.

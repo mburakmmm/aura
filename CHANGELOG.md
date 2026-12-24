@@ -2,6 +2,16 @@
 
 Bu dosya yayımlanan sürümleri tutar. Sürüm numarası `nox.json` ile, git etiketi `v` önekiyle aynıdır. Sonraki teslimatların sırası [roadmap.md](roadmap.md) dosyasındadır.
 
+## 1.3.4
+
+Yeni Nox’un gereksiz kıldığı geçici çözümler kalktı. Genel adlar ve imzalar değişmedi. **En düşük Nox sürümü 2.1.30 oldu.**
+
+- `IntIndex` kaldırıldı; element ve sinyal kayıtları düz sözlük kullanır. Dönüşümlü yedi koşuda ortancalar: 10.000 widget kurulumu 7,9 → 7,7 ms, `reconcile` 3,9 → 4,2 ms, 2000 okuyucu kurulumu 2,1 → 1,9 ms, hepsinin yeniden kurulumu 1,3 → 1,0 ms. Farklar ölçüm gürültüsünün içindedir.
+- Dosya gezgininin ayırıcı ve çıkış çökmesi yamaları (`_keep_path`, `_keep_names`, `_listing_piece`, `_roots[0]`) kaldırıldı.
+- Benchmark’lar senaryo başına heap ayırma sayısını ve baytını yazar.
+- Yeni test: `tests/memory_test.nox` 200 satırlık bir sayfayı tekrar tekrar kurup söker ve canlı nesne sayısının büyümediğini doğrular.
+- Nox aralığı `2.1.30`–`2.9.23`. Alt sınır macOS’ta, üst sınır CI’nın üç platformunda sınanır.
+
 ## 1.3.3
 
 CI yeniden gerçekten sınıyor. 1.3.0, 1.3.1 ve 1.3.2’nin kapısı dört işte de kırmızıydı; 1.3.2’de iş, Aura derlenmeden düşüyordu. Genel API ve çalışma zamanı davranışı değişmedi.

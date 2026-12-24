@@ -236,7 +236,7 @@ def toolchain_errors(root: Path) -> list[str]:
         errors.append("aura command entry is missing")
     nox = toolchain.get("nox", {})
     nox_max = str(nox.get("maximum"))
-    if nox.get("minimum") != "2.0.188" or not re.fullmatch(r"2\.[0-9]+\.[0-9]+", nox_max) or nox.get("ci") != f"v{nox_max}":
+    if nox.get("minimum") != "2.1.30" or not re.fullmatch(r"2\.[0-9]+\.[0-9]+", nox_max) or nox.get("ci") != f"v{nox_max}":
         errors.append("Nox pin must stay on the tested 2.x range and CI must install the maximum")
     if nox.get("embed_abi") != 1:
         errors.append("Nox embed ABI pin must be 1")
@@ -608,7 +608,7 @@ def run_self_test() -> int:
     if not validate_app(broken, aura, toolchain):
         print("package self-test: unsorted assets were accepted", file=sys.stderr)
         return 1
-    sample_toolchain = {"aura": "1.3.3", "nox": {"minimum": "2.0.188", "maximum": "2.9.23", "ci": "v2.9.23", "embed_abi": 1}, "skia": "m151", "android": {"ndk": "28", "jdk_minimum": 17}, "ios": {"minimum": "17.0"}, "targets": ["android-arm64"], "unpinned": []}
+    sample_toolchain = {"aura": "1.3.4", "nox": {"minimum": "2.1.30", "maximum": "2.9.23", "ci": "v2.9.23", "embed_abi": 1}, "skia": "m151", "android": {"ndk": "28", "jdk_minimum": 17}, "ios": {"minimum": "17.0"}, "targets": ["android-arm64"], "unpinned": []}
     sample_facts = {
         "host": "Darwin arm64",
         "noxc": "noxc 2.9.23",

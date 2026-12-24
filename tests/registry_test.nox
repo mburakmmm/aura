@@ -4,7 +4,6 @@ from aura.testing.tester import WidgetTester
 from aura.text import Text
 from aura.widgets import BuildContext, Element, Signal, StatelessWidget, Widget
 from aura.widgets.framework import BuildOwner, signal_watcher_total
-from aura.widgets.int_index import IntIndex
 from aura.widgets.type_ids import alloc_type_id
 
 TYPE_PLAIN: int = alloc_type_id()
@@ -44,35 +43,6 @@ def require_root(tester: WidgetTester) -> Element:
     return root
 
 
-def check_int_index() -> None:
-    index: IntIndex = IntIndex()
-    index.put(7, 3)
-    index.put(9, 4)
-    nox.test.assert_eq_int(index.get(7), 3, "get")
-    nox.test.assert_eq_int(index.get(8), -1, "absent")
-    index.remove(7)
-    nox.test.assert_eq_int(index.get(7), -1, "removed")
-    nox.test.assert_eq_int(index.live, 1, "live after remove")
-    index.remove(7)
-    nox.test.assert_eq_int(index.dead, 1, "double remove counts once")
-    index.put(7, 5)
-    nox.test.assert_eq_int(index.get(7), 5, "re-add after remove")
-    nox.test.assert_eq_int(index.live, 2, "live after re-add")
-    nox.test.assert_eq_int(index.dead, 0, "dead after re-add")
-    i: int = 100
-    while i < 400:
-        index.put(i, i)
-        i = i + 1
-    i = 100
-    while i < 400:
-        index.remove(i)
-        i = i + 1
-    nox.test.assert_eq_int(index.live, 2, "live after bulk remove")
-    nox.test.assert_true(len(index.entries) < 100, "tombstones are compacted")
-    nox.test.assert_eq_int(index.get(9), 4, "survivor intact after compaction")
-    nox.test.assert_eq_int(index.get(7), 5, "survivor intact after compaction 2")
-
-
 def check_owner_registry() -> None:
     tester: WidgetTester = WidgetTester()
     items: list[Widget] = []
@@ -84,7 +54,7 @@ def check_owner_registry() -> None:
     owner: BuildOwner = tester.pump.owner
     mounted: int = len(owner.mounted_ids)
     nox.test.assert_true(mounted > 60, "elements registered")
-    nox.test.assert_eq_int(owner.mounted_index.live, mounted, "index matches registry")
+    nox.test.assert_eq_int(len(owner.mounted_index), mounted, "index matches registry")
     shorter: list[Widget] = []
     i = 0
     while i < 20:
@@ -93,7 +63,7 @@ def check_owner_registry() -> None:
     require_root(tester).update(Column(shorter))
     tester.pump_frame()
     nox.test.assert_eq_int(len(owner.mounted_ids), mounted - 40, "unmounted children leave the registry")
-    nox.test.assert_eq_int(owner.mounted_index.live, len(owner.mounted_ids), "index follows registry")
+    nox.test.assert_eq_int(len(owner.mounted_index), len(owner.mounted_ids), "index follows registry")
     j: int = 0
     while j < len(owner.mounted_ids):
         found: Element | None = owner.element_by_id(owner.mounted_ids[j])
@@ -160,7 +130,6 @@ def check_unmount_before_flush() -> None:
     nox.test.assert_eq_int(len(tester.pump.owner.dirty), 0, "dirty queue is empty after unmount")
 
 
-check_int_index()
 check_owner_registry()
 check_signal_unmount()
 check_dependency_diff()

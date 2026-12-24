@@ -1,6 +1,6 @@
 # Nox limitasyonları ve geliştirme önerileri
 
-> **Durum (24 Aralık 2026):** L1, L2, L3, L4, L5 ve L7 Nox'ta kapandı; repro'lar `noxc 2.9.23` ile yeniden koşuldu. L7'nin kök nedeni bu belgede şüphelenilen atama değil, modül globalini `return` ile döndürmekti (Nox 2.1.30). L6 tasarım kararı olarak kalır. Aşağısı 2.0.188'e ait tarihsel kayıttır.
+> **Durum (24 Aralık 2026):** L1, L2, L3, L4, L5 ve L7 Nox'ta kapandı; repro'lar `noxc 2.9.23` ile yeniden koşuldu. L7'nin kök nedeni bu belgede şüphelenilen atama değil, modül globalini `return` ile döndürmekti (Nox 2.1.30). L6 tasarım kararı olarak kalır. Aura'daki geçici çözümler (`IntIndex`, `_keep_path`, `_roots[0]`) 1.3.4'te kaldırıldı. Aşağısı 2.0.188'e ait tarihsel kayıttır.
 
 Bu belge Aura'yı geliştirirken karşılaşılan ve **çalıştırılarak kanıtlanmış** Nox sınırlarını tutar. Tahmin yoktur; kanıtı olmayan yer açıkça "çıkarım" diye işaretlidir. Düzeltmeleri Nox'un sahibi yapacak; **issue açılmayacak** ve Aura bu depodan Nox dosyalarına hiçbir şey yazmaz (AGENTS.md bölüm 76 ve 111). Belge düzeltme sırasında tek başvuru olacak şekilde yazıldı: her madde için tekrar üretme komutu, Nox kaynağında nereden başlanacağı ve "düzeldi" sayılması için kabul ölçütü var.
 

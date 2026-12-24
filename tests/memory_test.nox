@@ -1,0 +1,77 @@
+import nox.mem
+import nox.test
+from aura.controls import Button
+from aura.layout import Column
+from aura.testing.tester import WidgetTester
+from aura.text import Text
+from aura.widgets import BuildContext, Navigator, Overlay, Signal, State, StatefulWidget, Widget
+from aura.widgets.framework import signal_watcher_total
+from aura.widgets.type_ids import alloc_type_id
+
+TYPE_ROW: int = alloc_type_id()
+ROWS: int = 200
+
+
+def _press() -> None:
+    pass
+
+
+class RowState(State):
+    value: Signal
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.value = Signal(0)
+
+    def build(self, context: BuildContext) -> Widget:
+        return Column([Text(str(self.value.get())), Button("Go", _press)])
+
+
+class Row(StatefulWidget):
+    def __init__(self) -> None:
+        super().__init__(TYPE_ROW, None)
+
+    def create_state(self) -> State:
+        return RowState()
+
+
+def page() -> Widget:
+    rows: list[Widget] = []
+    i: int = 0
+    while i < ROWS:
+        rows.append(Row())
+        i = i + 1
+    return Overlay(Navigator(Column(rows)))
+
+
+# mount -> update -> unmount; aynı pencere tekrar tekrar kullanılır.
+def cycle(tester: WidgetTester) -> None:
+    tester.pump_widget(page(), 400.0, 8000.0)
+    tester.pump_widget(Text("empty"), 400.0, 8000.0)
+
+
+def live_now() -> int:
+    stats: nox.mem.MemStats = nox.mem.stats()
+    return stats.live
+
+
+def check_no_growth() -> None:
+    tester: WidgetTester = WidgetTester()
+    live_now()
+    i: int = 0
+    while i < 4:
+        cycle(tester)
+        i = i + 1
+    settled: int = live_now()
+    while i < 24:
+        cycle(tester)
+        i = i + 1
+    growth: int = live_now() - settled
+    print("live settled=" + str(settled) + " growth after 20 cycles=" + str(growth))
+    nox.test.assert_eq_int(signal_watcher_total(), 0, "no watcher survives unmount")
+    # Bir sayfa binlerce nesnedir. 20 turda bir satır kadar bile birikmemeli.
+    nox.test.assert_true(growth < ROWS, "unmounted trees are released")
+
+
+check_no_growth()
+print("memory ok")
