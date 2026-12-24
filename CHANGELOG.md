@@ -2,6 +2,15 @@
 
 Bu dosya yayımlanan sürümleri tutar. Sürüm numarası `nox.json` ile, git etiketi `v` önekiyle aynıdır. Sonraki teslimatların sırası [roadmap.md](roadmap.md) dosyasındadır.
 
+## 1.3.3
+
+CI yeniden gerçekten sınıyor. 1.3.0, 1.3.1 ve 1.3.2’nin kapısı dört işte de kırmızıydı; 1.3.2’de iş, Aura derlenmeden düşüyordu. Genel API ve çalışma zamanı davranışı değişmedi.
+
+- Mobil native testler `nox_embed.h` başlığını Nox kaynak deposu yoksa kurulu `noxc` dizininden alır.
+- Native testler Linux’ta (glibc, katı C11) derlenir. Telefon çalıştırıcısı ve depolama testleri POSIX ister; Windows’ta açık mesajla atlanır.
+- `unzip` bulunmayan Windows kabuğunda Skia arşivi Python ile açılır.
+- Linux X11, Linux Wayland ve Windows, Nox 2.9.23 ile tam kapıdan geçti.
+
 ## 1.3.2
 
 Profil süreleri gerçek milisaniye olur. Kurulum ve sinyal kaydı ikinci dereceden büyümez. Genel adlar ve imzalar değişmedi.

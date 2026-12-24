@@ -1,7 +1,7 @@
 #ifndef AURA_BUILD_IDENTITY_H
 #define AURA_BUILD_IDENTITY_H
 
-#define AURA_VERSION "1.3.2"
+#define AURA_VERSION "1.3.3"
 #define AURA_EMBED_ABI 1
 
 #endif

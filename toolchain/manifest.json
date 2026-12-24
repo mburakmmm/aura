@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "aura": "1.3.2",
+  "aura": "1.3.3",
   "nox": {
     "minimum": "2.0.188",
     "maximum": "2.9.23",
